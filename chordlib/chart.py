@@ -1,0 +1,265 @@
+"""Turn frame-level chord probabilities into a readable chord chart."""
+import numpy as np
+
+ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+# Keys conventionally written with flats
+FLAT_KEYS = {"F", "A#", "D#", "G#", "C#", "D:min", "G:min", "C:min", "F:min", "A#:min", "D#:min"}
+
+QUALITY_DISPLAY = {"maj": "", "min": "m", "dim": "dim", "aug": "aug", "min6": "m6", "maj6": "6",
+                   "min7": "m7", "minmaj7": "m(maj7)", "maj7": "maj7", "7": "7", "dim7": "dim7",
+                   "hdim7": "m7b5", "sus2": "sus2", "sus4": "sus4"}
+# For --level beginner: reduce every chord to a basic triad shape
+QUALITY_TRIAD = {"maj": "maj", "min": "min", "dim": "dim", "aug": "aug", "min6": "min",
+                 "maj6": "maj", "min7": "min", "minmaj7": "min", "maj7": "maj", "7": "maj",
+                 "dim7": "dim", "hdim7": "dim", "sus2": "sus2", "sus4": "sus4"}
+
+
+# ---------------------------------------------------------------- labels
+
+def parse(label):
+    """'A:min7' -> (9, 'min7'); 'C' -> (0, 'maj'); 'N'/'X' -> (None, label)."""
+    if label in ("N", "X"):
+        return None, label
+    root, _, q = label.partition(":")
+    return ROOTS.index(root), (q or "maj")
+
+
+def display(label, transpose=0, flats=False, beginner=False):
+    root, q = parse(label)
+    if root is None:
+        return "N.C." if q == "N" else "?"
+    if beginner:
+        q = QUALITY_TRIAD.get(q, q)
+    names = FLATS if flats else ROOTS
+    return names[(root + transpose) % 12] + QUALITY_DISPLAY.get(q, q)
+
+
+# ---------------------------------------------------------------- decoding
+
+def viterbi(probs, switch_penalty=6.0):
+    """Most likely chord sequence with a fixed cost for changing chord.
+
+    Removes the flicker of frame-by-frame predictions without blurring real changes.
+    """
+    logp = np.log(probs + 1e-9)
+    T, K = logp.shape
+    score = logp[0].copy()
+    back = np.zeros((T, K), dtype=np.int32)
+    for t in range(1, T):
+        best_prev = int(np.argmax(score))
+        stay = score
+        switch = score[best_prev] - switch_penalty
+        back[t] = np.where(stay >= switch, np.arange(K), best_prev)
+        score = np.maximum(stay, switch) + logp[t]
+    path = np.empty(T, dtype=np.int32)
+    path[-1] = int(np.argmax(score))
+    for t in range(T - 1, 0, -1):
+        path[t - 1] = back[t, path[t]]
+    return path
+
+
+def segments_from_path(path, frame_sec, labels, total_sec):
+    segs = []
+    start = 0
+    for t in range(1, len(path) + 1):
+        if t == len(path) or path[t] != path[start]:
+            segs.append([start * frame_sec, min(t * frame_sec, total_sec), labels[path[start]]])
+            start = t
+    return segs
+
+
+def merge_short(segs, min_dur):
+    """Absorb chords shorter than min_dur into a neighbour, then merge repeats."""
+    segs = [list(s) for s in segs]
+    changed = True
+    while changed and len(segs) > 1:
+        changed = False
+        durs = [e - s for s, e, _ in segs]
+        i = int(np.argmin(durs))
+        if durs[i] < min_dur:
+            if i == 0:
+                j = 1
+            elif i == len(segs) - 1:
+                j = i - 1
+            else:
+                j = i - 1 if durs[i - 1] >= durs[i + 1] else i + 1
+            lo, hi = min(i, j), max(i, j)
+            label = segs[j][2]
+            segs[lo:hi + 1] = [[segs[lo][0], segs[hi][1], label]]
+            changed = True
+    out = []
+    for s in segs:
+        if out and out[-1][2] == s[2]:
+            out[-1][1] = s[1]
+        else:
+            out.append(s)
+    return out
+
+
+def reduce_labels(segs, beginner):
+    if not beginner:
+        return segs
+    out = []
+    for s, e, lab in segs:
+        root, q = parse(lab)
+        if root is not None:
+            q2 = QUALITY_TRIAD.get(q, q)
+            lab = ROOTS[root] + ("" if q2 == "maj" else ":" + q2)
+        if out and out[-1][2] == lab:
+            out[-1][1] = e
+        else:
+            out.append([s, e, lab])
+    return out
+
+
+# ---------------------------------------------------------------- analysis
+
+MAJOR_DEG = {0: "maj", 2: "min", 4: "min", 5: "maj", 7: "maj", 9: "min", 11: "dim"}
+
+
+def guess_key(segs):
+    """Score the 24 keys by how much time is spent on their diatonic triads."""
+    best, best_score = None, -1.0
+    for tonic in range(12):
+        for mode in ("maj", "min"):
+            rel = tonic if mode == "maj" else (tonic + 3) % 12
+            score = 0.0
+            for s, e, lab in segs:
+                root, q = parse(lab)
+                if root is None:
+                    continue
+                tri = QUALITY_TRIAD.get(q, q)
+                deg = (root - rel) % 12
+                if deg in MAJOR_DEG and MAJOR_DEG[deg] == tri:
+                    w = 1.0
+                    if root == tonic and tri == mode:
+                        w = 1.6   # tonic chord
+                    score += (e - s) * w
+            if score > best_score:
+                best, best_score = (ROOTS[tonic] + ("" if mode == "maj" else ":min")), score
+    return best
+
+
+def _downbeat_phase(beats, bpb, changes, tol):
+    """Best downbeat phase and its score (share of chord changes on beat 1, minus chance)."""
+    if not len(changes):
+        return 0, 0.0
+    best_ph, best = 0, -1.0
+    for ph in range(bpb):
+        downs = beats[ph::bpb]
+        d = np.min(np.abs(changes[:, None] - downs[None, :]), axis=1)
+        frac = float(np.mean(d < tol))
+        if frac > best:
+            best_ph, best = ph, frac
+    return best_ph, best - 1.0 / bpb
+
+
+def bar_grid(beats, beats_per_bar, total_sec, segs=None):
+    """Bar start times from beat times. Returns (bars, beats_per_bar).
+
+    The downbeat is the beat phase where most chord changes land, since chords
+    usually change on beat 1. beats_per_bar=0 means auto-detect 3/4 vs 4/4.
+    """
+    beats = np.asarray(beats, dtype=float)
+    if len(beats) < 8:
+        return [], beats_per_bar or 4
+    beat_period = float(np.median(np.diff(beats)))
+    # extend the beat grid back to the start if the tracker started late
+    while beats[0] - beat_period > -0.3 * beat_period:
+        beats = np.insert(beats, 0, max(0.0, beats[0] - beat_period))
+    changes = np.array([s for s, _, _ in (segs or [])[1:]])
+    tol = 0.35 * beat_period
+    options = [beats_per_bar] if beats_per_bar else [4, 3]
+    scored = [(_downbeat_phase(beats, b, changes, tol), b) for b in options]
+    (phase, score), bpb = max(scored, key=lambda x: x[0][1] + (0.05 if x[1] == 4 else 0))
+    bars = list(beats[phase::bpb])
+    if bars[0] > 0.3 * beat_period:
+        bars.insert(0, 0.0)  # pickup / intro before the first full bar
+    period = float(np.median(np.diff(bars[1:])))
+    while bars[-1] + period <= total_sec + 1e-6:
+        bars.append(bars[-1] + period)
+    return bars, bpb
+
+
+def chords_in_span(segs, a, b):
+    """Chords sounding in [a, b) with their durations, in time order."""
+    out = []
+    for s, e, lab in segs:
+        ov = min(b, e) - max(a, s)
+        if ov > 0:
+            if out and out[-1][0] == lab:
+                out[-1][1] += ov
+            else:
+                out.append([lab, ov])
+    return out
+
+
+def bar_contents(segs, a, b):
+    """One or two chords for a bar (two when the bar is clearly split)."""
+    parts = chords_in_span(segs, a, b)
+    length = b - a
+    big = [p for p in parts if p[1] >= 0.3 * length]
+    if not big:
+        big = [max(parts, key=lambda p: p[1])] if parts else [["N", length]]
+    return [p[0] for p in big[:2]]
+
+
+# ---------------------------------------------------------------- rendering
+
+def fmt_time(t):
+    m, s = divmod(t, 60)
+    return "%d:%04.1f" % (m, s)
+
+
+def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False):
+    kr, kq = parse(info["key"])
+    shape_key = ROOTS[(kr + transpose) % 12] + ("" if kq == "maj" else ":min")
+    flats = shape_key in FLAT_KEYS
+    name = lambda lab: display(lab, transpose, flats, beginner)
+
+    time_on = {}
+    for s, e, lab in segs:
+        n = name(lab)
+        if n not in ("N.C.", "?"):
+            time_on[n] = time_on.get(n, 0.0) + (e - s)
+    used = sorted(time_on, key=lambda n: -time_on[n])
+
+    L = []
+    L.append("CHORD CHART  -  %s" % info["title"])
+    L.append("=" * 72)
+    L.append("Engine      : %s" % info["engine"])
+    L.append("Length      : %s" % fmt_time(info["length"]))
+    if info.get("tempo"):
+        L.append("Tempo       : ~%d BPM, %d/4 (%s)" % (round(info["tempo"]), info["beats_per_bar"], info["meter_src"]))
+    L.append("Key (guess) : %s" % display(info["key"], 0, info["key"] in FLAT_KEYS))
+    if transpose:
+        L.append("Capo        : %d  (chord names below are the SHAPES to play, in %s)"
+                 % (info["capo"], display(shape_key, 0, flats)))
+    L.append("Chords used : %s" % "  ".join(used))
+    L.append("              (most-played first)")
+    L.append("")
+
+    if bars:
+        L.append("BAR VIEW  (each | ... | is one bar; two names = chord change mid-bar)")
+        L.append("-" * 72)
+        cells = []
+        for i in range(len(bars) - 1):
+            cells.append(" ".join(name(c) for c in bar_contents(segs, bars[i], bars[i + 1])))
+        width = max(8, max(len(c) for c in cells) + 2) if cells else 8
+        for i in range(0, len(cells), bars_per_line):
+            row = cells[i:i + bars_per_line]
+            L.append("%s  bar %3d  | %s|" % (fmt_time(bars[i]), i + 1,
+                                            "| ".join(c.ljust(width) for c in row)))
+        L.append("")
+
+    L.append("SIMPLIFIED TIMELINE  (repeated chords merged, blips under %.1fs removed)"
+             % info["min_dur"])
+    L.append("-" * 72)
+    for s, e, lab in segs:
+        L.append("%8s - %8s   %-10s (%.1fs)" % (fmt_time(s), fmt_time(e), name(lab), e - s))
+    L.append("")
+    L.append("Raw model output had %d chord changes; the simplified view has %d."
+             % (len(raw_segs), len(segs)))
+    L.append("Automatic transcription: always check by ear before teaching from it.")
+    return "\n".join(L) + "\n"

@@ -1,0 +1,3 @@
+# Optional: Demucs stem separation (python chordchart.py song.mp3 --separate)
+-r requirements.txt
+demucs>=4.0

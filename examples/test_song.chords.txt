@@ -1,0 +1,36 @@
+CHORD CHART  -  test_song.mp3
+========================================================================
+Engine      : BTC transformer (170-chord vocabulary)
+Length      : 0:42.0
+Tempo       : ~96 BPM, 4/4 (auto-detected)
+Key (guess) : G
+Chords used : D  C  G  Em  Am7
+              (most-played first)
+
+BAR VIEW  (each | ... | is one bar; two names = chord change mid-bar)
+------------------------------------------------------------------------
+0:00.0  bar   1  | G       | D       | Em      | C       |
+0:10.0  bar   5  | G       | D       | Em      | C       |
+0:20.0  bar   9  | C       | G       | D       | D       |
+0:30.0  bar  13  | Am7     | C       | D       | G       |
+
+SIMPLIFIED TIMELINE  (repeated chords merged, blips under 0.6s removed)
+------------------------------------------------------------------------
+  0:00.0 -   0:02.5   G          (2.5s)
+  0:02.5 -   0:05.0   D          (2.5s)
+  0:05.0 -   0:07.4   Em         (2.4s)
+  0:07.4 -   0:10.0   C          (2.6s)
+  0:10.0 -   0:12.5   G          (2.5s)
+  0:12.5 -   0:15.0   D          (2.5s)
+  0:15.0 -   0:17.4   Em         (2.4s)
+  0:17.4 -   0:22.5   C          (5.1s)
+  0:22.5 -   0:25.0   G          (2.5s)
+  0:25.0 -   0:30.0   D          (5.0s)
+  0:30.0 -   0:32.4   Am7        (2.4s)
+  0:32.4 -   0:35.1   C          (2.7s)
+  0:35.1 -   0:37.5   D          (2.4s)
+  0:37.5 -   0:40.1   G          (2.6s)
+  0:40.1 -   0:42.0   N.C.       (1.9s)
+
+Raw model output had 15 chord changes; the simplified view has 15.
+Automatic transcription: always check by ear before teaching from it.
