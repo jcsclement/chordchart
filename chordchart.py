@@ -9,12 +9,59 @@ next to the audio file, or into --out-dir.
 """
 import argparse
 import csv
+import math
 import os
 import sys
 import time
 
 from chordlib import chart
 from chordlib.audio import load_audio, separate_harmonic_stems
+
+
+def _parse_int(text):
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("invalid integer value: %r" % text)
+
+
+def _parse_float(text):
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("invalid number: %r" % text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("must be a finite number, got %r" % text)
+    return value
+
+
+def capo_fret(text):
+    value = _parse_int(text)
+    if not 0 <= value <= 11:
+        raise argparse.ArgumentTypeError("must be between 0 and 11, got %d" % value)
+    return value
+
+
+def non_negative_float(text):
+    value = _parse_float(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be at least 0, got %s" % text)
+    return value
+
+
+def positive_int(text):
+    value = _parse_int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1, got %d" % value)
+    return value
+
+
+def beats_per_bar(text):
+    value = _parse_int(text)
+    if value != 0 and not 2 <= value <= 12:
+        raise argparse.ArgumentTypeError(
+            "must be 0 (auto-detect) or between 2 and 12, got %d" % value)
+    return value
 
 
 def main(argv=None):
@@ -29,14 +76,15 @@ def main(argv=None):
     p.add_argument("--separate", action="store_true",
                    help="remove vocals and drums with Demucs first (needs requirements-separation.txt)")
     p.add_argument("--keep-stems", metavar="DIR", help="with --separate: save the Demucs stems in DIR")
-    p.add_argument("--capo", type=int, default=0, help="show chord shapes for a capo on this fret")
-    p.add_argument("--min-dur", type=float, default=0.6,
+    p.add_argument("--capo", type=capo_fret, default=0,
+                   help="show chord shapes for a capo on this fret (0-11)")
+    p.add_argument("--min-dur", type=non_negative_float, default=0.6,
                    help="chords shorter than this many seconds are merged away (default 0.6)")
-    p.add_argument("--smoothing", type=float, default=6.0,
+    p.add_argument("--smoothing", type=non_negative_float, default=6.0,
                    help="higher = fewer, steadier chord changes (default 6)")
-    p.add_argument("--beats-per-bar", type=int, default=0,
-                   help="3 or 4 etc.; default 0 = auto-detect 3/4 vs 4/4")
-    p.add_argument("--bars-per-line", type=int, default=4)
+    p.add_argument("--beats-per-bar", type=beats_per_bar, default=0,
+                   help="2-12, e.g. 3 or 4; default 0 = auto-detect 3/4 vs 4/4")
+    p.add_argument("--bars-per-line", type=positive_int, default=4)
     p.add_argument("--no-bars", action="store_true", help="skip beat tracking and the bar view")
     p.add_argument("--out-dir", help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)

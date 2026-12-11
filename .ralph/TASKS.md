@@ -1,7 +1,7 @@
 # Task queue
 
 - [x] 1. Add focused unit tests for chord label display, short-segment merging, and chart rendering using synthetic inputs without loading the BTC model.
-- [ ] 2. Validate numeric CLI options with clear argparse errors (--capo 0 to 11, --min-dur and --smoothing at least 0, --bars-per-line at least 1, --beats-per-bar 0 or 2 to 12), keep behavior for valid values unchanged, and add unit tests that call main() with invalid values.
+- [x] 2. Validate numeric CLI options with clear argparse errors (--capo 0 to 11, --min-dur and --smoothing at least 0, --bars-per-line at least 1, --beats-per-bar 0 or 2 to 12), keep behavior for valid values unchanged, and add unit tests that call main() with invalid values.
 - [ ] 3. Add an analyze(path, args) function in chordlib that runs audio loading, chord recognition, smoothing, key guessing and bar detection and returns a result object (title, engine, length, tempo, beats per bar, key, bar start times, simplified and raw segments) without printing or writing files, make the CLI use it with every output unchanged, and add unit tests that mock audio loading and the recognition engine.
 - [ ] 4. Make the CLI exit with status 1 when any input file is missing or fails to decode, while still processing the remaining files, and add unit tests that mock audio loading and processing.
 - [ ] 5. Add a --key option that overrides the guessed key (for example --key Bb or --key F#m) for the Key line and sharp or flat spelling, reject invalid keys with a clear argparse error, keep default output unchanged, and add unit tests.
