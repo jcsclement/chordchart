@@ -16,6 +16,7 @@ import time
 
 from chordlib import chart
 from chordlib.analysis import analyze
+from chordlib.audio import AudioDecodeError
 
 
 def _parse_int(text):
@@ -89,11 +90,18 @@ def main(argv=None):
     p.add_argument("--out-dir", help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)
 
+    failed = False
     for path in args.audio:
         if not os.path.isfile(path):
             print("File not found: %s" % path, file=sys.stderr)
+            failed = True
             continue
-        process(path, args)
+        try:
+            process(path, args)
+        except AudioDecodeError as exc:
+            print("Error: %s" % exc, file=sys.stderr)
+            failed = True
+    return 1 if failed else 0
 
 
 def process(path, args):
@@ -134,4 +142,4 @@ def process(path, args):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

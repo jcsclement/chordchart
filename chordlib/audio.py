@@ -10,11 +10,16 @@ import numpy as np
 SR = 22050
 
 
+class AudioDecodeError(Exception):
+    """The audio file exists but could not be decoded."""
+
+
 def load_audio(path, sr=SR):
     """Load any audio file (mp3, wav, m4a, webm, opus, flac...) as mono float32.
 
     Uses ffmpeg when available (handles every format YouTube downloads come in),
-    otherwise falls back to librosa.
+    otherwise falls back to librosa. Raises AudioDecodeError if neither can
+    decode the file.
     """
     if shutil.which("ffmpeg"):
         cmd = ["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(sr),
@@ -25,7 +30,11 @@ def load_audio(path, sr=SR):
         sys.stderr.write("ffmpeg could not decode the file, trying librosa: %s\n"
                          % out.stderr.decode(errors="ignore").strip())
     import librosa
-    y, _ = librosa.load(path, sr=sr, mono=True)
+    try:
+        y, _ = librosa.load(path, sr=sr, mono=True)
+    except Exception as exc:
+        reason = str(exc) or type(exc).__name__
+        raise AudioDecodeError("could not decode %s: %s" % (path, reason)) from exc
     return y.astype(np.float32), sr
 
 
