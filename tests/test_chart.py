@@ -53,6 +53,32 @@ class ParseAndDisplayTests(unittest.TestCase):
         self.assertEqual(chart.display("D:sus4", beginner=True), "Dsus4")
 
 
+class TransposeLabelTests(unittest.TestCase):
+    def test_transpose_label(self):
+        self.assertEqual(chart.transpose_label("A:min7", 2), "B:min7")
+        self.assertEqual(chart.transpose_label("G", 5), "C")
+        self.assertEqual(chart.transpose_label("C", -1), "B")
+        self.assertEqual(chart.transpose_label("F#:min", 11), "F:min")
+        self.assertEqual(chart.transpose_label("D", 0), "D")
+
+    def test_no_chord_labels_are_unchanged(self):
+        self.assertEqual(chart.transpose_label("N", 3), "N")
+        self.assertEqual(chart.transpose_label("X", -4), "X")
+
+    def test_transpose_segments_copies(self):
+        segs = [[0.0, 1.0, "C"], [1.0, 2.0, "N"], [2.0, 3.0, "A:min"]]
+        before = copy.deepcopy(segs)
+        out = chart.transpose_segments(segs, 2)
+        self.assertEqual(out, [[0.0, 1.0, "D"], [1.0, 2.0, "N"], [2.0, 3.0, "B:min"]])
+        self.assertEqual(segs, before)
+
+    def test_render_transposed_line_only_when_shifted(self):
+        plain = chart.render(SEGS, SEGS, BARS, make_info())
+        self.assertNotIn("Transposed", plain)
+        shifted = chart.render(SEGS, SEGS, BARS, make_info(transposed=-3))
+        self.assertIn("Transposed  : -3 semitones", shifted)
+
+
 class MergeShortTests(unittest.TestCase):
     def test_nothing_short_is_unchanged(self):
         segs = [[0.0, 2.0, "G"], [2.0, 4.0, "D"]]

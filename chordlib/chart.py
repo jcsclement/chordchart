@@ -58,6 +58,20 @@ def parse_key(text):
     return ROOTS[root % 12] + mode, flats
 
 
+def transpose_label(label, semitones):
+    """Shift a chord or key label: ('A:min7', 2) -> 'B:min7'; 'N'/'X' unchanged."""
+    root, q = parse(label)
+    if root is None or not semitones:
+        return label
+    _, sep, _ = label.partition(":")
+    return ROOTS[(root + semitones) % 12] + (sep + q if sep else "")
+
+
+def transpose_segments(segs, semitones):
+    """New [start, end, label] list with every label shifted; input is not modified."""
+    return [[s, e, transpose_label(lab, semitones)] for s, e, lab in segs]
+
+
 def display(label, transpose=0, flats=False, beginner=False):
     root, q = parse(label)
     if root is None:
@@ -273,6 +287,9 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
         L.append("Tempo       : ~%d BPM, %d/4 (%s)" % (round(info["tempo"]), info["beats_per_bar"], info["meter_src"]))
     L.append("%s : %s" % ("Key (set)  " if info.get("key_set") else "Key (guess)",
                           display(info["key"], 0, key_flats)))
+    if info.get("transposed"):
+        L.append("Transposed  : %+d semitones (chords and key below are shifted)"
+                 % info["transposed"])
     if transpose:
         L.append("Capo        : %d  (chord names below are the SHAPES to play, in %s)"
                  % (info["capo"], display(shape_key, 0, flats)))

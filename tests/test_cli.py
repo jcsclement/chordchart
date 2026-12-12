@@ -112,6 +112,99 @@ class KeyOptionTests(unittest.TestCase):
                 proc.assert_not_called()
 
 
+class TransposeOptionTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertEqual(proc.call_args[0][1].transpose, 0)
+
+    def test_boundary_values_accepted(self):
+        for value in ["-11", "-1", "0", "5", "11"]:
+            with self.subTest(value=value):
+                code, _, proc = run_main("--transpose", value)
+                self.assertIsNone(code)
+                self.assertEqual(proc.call_args[0][1].transpose, int(value))
+
+    def test_invalid_values_exit_with_argparse_error(self):
+        for value, message in [("12", "must be between -11 and 11"),
+                               ("-12", "must be between -11 and 11"),
+                               ("two", "invalid integer value"),
+                               ("1.5", "invalid integer value")]:
+            with self.subTest(value=value):
+                code, err, proc = run_main("--transpose", value)
+                self.assertEqual(code, 2)
+                self.assertIn("error: argument --transpose: " + message, err)
+                proc.assert_not_called()
+
+
+class TransposeOutputTests(unittest.TestCase):
+    SEGS = [[0.0, 2.0, "C"], [2.0, 4.0, "G:7"], [4.0, 6.0, "A:min"], [6.0, 8.0, "N"]]
+
+    def run_process(self, key="C", key_set=False, key_flats=None, **opts):
+        result = analysis.AnalysisResult(
+            title="song.wav", engine="e", length=8.0, tempo=None, beats_per_bar=4,
+            key=key, bars=[], segments=[list(s) for s in self.SEGS],
+            raw_segments=[list(s) for s in self.SEGS], key_set=key_set, key_flats=key_flats)
+        args = dict(engine="simple", vocab="full", level="full", separate=False,
+                    keep_stems=None, capo=0, key=None, transpose=0, min_dur=0.6,
+                    smoothing=6.0, beats_per_bar=0, bars_per_line=4, no_bars=True)
+        args.update(opts)
+        with tempfile.TemporaryDirectory() as tmp:
+            args["out_dir"] = tmp
+            out = io.StringIO()
+            with mock.patch.object(chordchart, "analyze", return_value=result), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                chordchart.process("song.wav", chordchart.argparse.Namespace(**args))
+            files = {}
+            for name in ("song.chords.txt", "song.chords.csv", "song.lab"):
+                with open(os.path.join(tmp, name), encoding="utf-8") as f:
+                    files[name] = f.read()
+        self.assertEqual(result.segments, self.SEGS)  # result is not modified
+        return out.getvalue(), files
+
+    def test_default_output_unchanged(self):
+        out, files = self.run_process()
+        self.assertNotIn("Transposed", out)
+        self.assertIn("Key (guess) : C", out)
+        self.assertIn("Chords used : C  G7  Am", out)
+        self.assertEqual(files["song.chords.csv"].splitlines()[1:],
+                         ["0.00,2.00,C,C", "2.00,4.00,G7,G7", "4.00,6.00,Am,Am",
+                          "6.00,8.00,N.C.,N.C."])
+
+    def test_transpose_shifts_chart_and_csv_but_not_lab(self):
+        out, files = self.run_process(transpose=2)
+        lines = out.splitlines()
+        self.assertIn("Key (guess) : D", lines)
+        self.assertIn("Transposed  : +2 semitones (chords and key below are shifted)", lines)
+        self.assertIn("Chords used : D  A7  Bm", lines)
+        self.assertEqual(out, files["song.chords.txt"] + "\n")
+        self.assertEqual(files["song.chords.csv"].splitlines()[1:],
+                         ["0.00,2.00,D,D", "2.00,4.00,A7,A7", "4.00,6.00,Bm,Bm",
+                          "6.00,8.00,N.C.,N.C."])
+        self.assertEqual(files["song.lab"],
+                         "0.000 2.000 C\n2.000 4.000 G:7\n4.000 6.000 A:min\n6.000 8.000 N\n")
+
+    def test_negative_transpose_to_flat_key_uses_flats(self):
+        out, _ = self.run_process(transpose=-2)
+        self.assertIn("Key (guess) : Bb", out)
+        self.assertIn("Chords used : Bb  F7  Gm", out)
+
+    def test_transpose_with_capo(self):
+        out, files = self.run_process(transpose=2, capo=2)
+        lines = out.splitlines()
+        self.assertIn("Key (guess) : D", lines)
+        self.assertIn("Capo        : 2  (chord names below are the SHAPES to play, in C)", lines)
+        self.assertIn("Chords used : C  G7  Am", lines)
+        self.assertEqual(files["song.chords.csv"].splitlines()[1:3],
+                         ["0.00,2.00,D,C", "2.00,4.00,A7,G7"])
+        self.assertIn("0.000 2.000 C\n", files["song.lab"])
+
+    def test_transpose_with_set_key(self):
+        out, _ = self.run_process(key="A#", key_set=True, key_flats=True, transpose=1)
+        self.assertIn("Key (set)   : B", out)
+        self.assertIn("Transposed  : +1 semitones", out)
+
+
 class ExitStatusTests(unittest.TestCase):
     """main() returns 1 when any file is missing or undecodable, 0 otherwise,
     and always goes on to process the remaining files."""

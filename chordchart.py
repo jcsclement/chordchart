@@ -75,6 +75,13 @@ def key_name(text):
     return text
 
 
+def semitone_shift(text):
+    value = _parse_int(text)
+    if not -11 <= value <= 11:
+        raise argparse.ArgumentTypeError("must be between -11 and 11, got %d" % value)
+    return value
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Audio file -> chord chart (BTC chord recognition).")
     p.add_argument("audio", nargs="+", help="audio file(s): mp3, wav, m4a, webm, opus, flac...")
@@ -89,6 +96,9 @@ def main(argv=None):
     p.add_argument("--keep-stems", metavar="DIR", help="with --separate: save the Demucs stems in DIR")
     p.add_argument("--capo", type=capo_fret, default=0,
                    help="show chord shapes for a capo on this fret (0-11)")
+    p.add_argument("--transpose", type=semitone_shift, default=0,
+                   help="shift the key and chord names by this many semitones (-11 to 11) "
+                        "in the .txt chart and .csv; combinable with --capo; .lab is unchanged")
     p.add_argument("--key", type=key_name,
                    help="use this key instead of the guess, e.g. Bb or F#m "
                         "(also sets sharp or flat spelling)")
@@ -127,12 +137,22 @@ def process(path, args):
         print(note, file=sys.stderr)
     segs, raw, bars = result.segments, result.raw_segments, result.bars
 
+    # --transpose shifts the chart and CSV; the .lab file keeps the raw labels
+    shift = getattr(args, "transpose", 0) or 0
+    key = result.key
+    if shift:
+        segs = chart.transpose_segments(segs, shift)
+        key = chart.transpose_label(key, shift)
+
     info = dict(title=result.title, engine=result.engine, length=result.length,
                 tempo=result.tempo, beats_per_bar=result.beats_per_bar,
-                meter_src=result.meter_src, key=result.key,
+                meter_src=result.meter_src, key=key,
                 capo=args.capo, min_dur=args.min_dur)
+    if shift:
+        info["transposed"] = shift
     if result.key_set:
-        info.update(key_set=True, key_flats=result.key_flats)
+        # the --key spelling applies to the key as given; a shifted key uses the usual one
+        info.update(key_set=True, key_flats=None if shift else result.key_flats)
     text = chart.render(segs, raw, bars, info, transpose=-args.capo,
                         bars_per_line=args.bars_per_line, beginner=args.level == "beginner")
 
