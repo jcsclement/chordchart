@@ -87,6 +87,23 @@ A 4-minute song takes about 10 seconds on a normal laptop.
 
 You can pass several files at once: `python chordchart.py songs/*.mp3 --out-dir charts/`.
 
+## Web page (optional)
+
+Prefer clicking to typing? Start the local web page:
+
+```bash
+python -m chordlib.web                  # add --engine simple without PyTorch, --port 8080 to change port
+```
+
+Then open <http://127.0.0.1:8000/> in your browser, pick an audio file and click
+**Make chart**. The lead sheet (bar grid with key, tempo and chords used) appears on the
+page; if the file can't be analysed, the error is shown there instead.
+
+The server listens on 127.0.0.1 only, so other computers can't reach it, and it uses
+only the Python standard library on top of the normal setup. Files up to 100 MB are
+accepted. Each upload is saved to a temporary file for the analysis and deleted right
+after. Press Ctrl+C in the terminal to stop the server.
+
 ## Stem separation (optional)
 
 ```bash
