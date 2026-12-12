@@ -282,18 +282,30 @@ def fmt_time(t):
     return "%d:%04.1f" % (m, s)
 
 
-def _bar_rows(cells, bars, bars_per_line):
+def _bar_rows(cells, bars, bars_per_line, compact=False):
+    """Bar-view lines, bars_per_line cells each.
+
+    compact=True collapses each run of consecutive lines with the same chords
+    into its first line, marked x2, x3 and so on.
+    """
     width = max(8, max(len(c) for c in cells) + 2) if cells else 8
-    rows = []
+    rows = []  # [first bar index, cells, repeat count]
     for i in range(0, len(cells), bars_per_line):
         row = cells[i:i + bars_per_line]
-        rows.append("%s  bar %3d  | %s|" % (fmt_time(bars[i]), i + 1,
-                                           "| ".join(c.ljust(width) for c in row)))
-    return rows
+        if compact and rows and rows[-1][1] == row:
+            rows[-1][2] += 1
+        else:
+            rows.append([i, row, 1])
+    lines = []
+    for i, row, count in rows:
+        line = "%s  bar %3d  | %s|" % (fmt_time(bars[i]), i + 1,
+                                      "| ".join(c.ljust(width) for c in row))
+        lines.append(line + ("  x%d" % count if count > 1 else ""))
+    return lines
 
 
 def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False,
-           numbers=False):
+           numbers=False, compact=False):
     kr, kq = parse(info["key"])
     shape_key = ROOTS[(kr + transpose) % 12] + ("" if kq == "maj" else ":min")
     flats = shape_key in FLAT_KEYS
@@ -336,7 +348,7 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
         L.append("-" * 72)
         contents = [bar_contents(segs, bars[i], bars[i + 1]) for i in range(len(bars) - 1)]
         cells = [" ".join(name(c) for c in bar) for bar in contents]
-        L.extend(_bar_rows(cells, bars, bars_per_line))
+        L.extend(_bar_rows(cells, bars, bars_per_line, compact))
         L.append("")
         if numbers:
             # numbers are relative, so they are the same for the sounding key and capo shapes
@@ -345,7 +357,7 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
             L.append("-" * 72)
             cells = [" ".join(nashville(c, info["key"], beginner) for c in bar)
                      for bar in contents]
-            L.extend(_bar_rows(cells, bars, bars_per_line))
+            L.extend(_bar_rows(cells, bars, bars_per_line, compact))
             L.append("")
 
     L.append("SIMPLIFIED TIMELINE  (repeated chords merged, blips under %.1fs removed)"

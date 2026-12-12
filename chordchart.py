@@ -113,6 +113,9 @@ def main(argv=None):
     p.add_argument("--numbers", action="store_true",
                    help="also show the bars as Nashville numbers (1, 4, 5, 6m, b7...) "
                         "relative to the key, below the bar view")
+    p.add_argument("--compact", action="store_true",
+                   help="collapse consecutive identical bar-view lines into one line "
+                        "marked x2, x3...")
     p.add_argument("--out-dir", help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)
 
@@ -158,7 +161,8 @@ def process(path, args):
         info.update(key_set=True, key_flats=None if shift else result.key_flats)
     text = chart.render(segs, raw, bars, info, transpose=-args.capo,
                         bars_per_line=args.bars_per_line, beginner=args.level == "beginner",
-                        numbers=getattr(args, "numbers", False))
+                        numbers=getattr(args, "numbers", False),
+                        compact=getattr(args, "compact", False))
 
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(path))
     os.makedirs(out_dir, exist_ok=True)

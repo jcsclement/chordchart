@@ -256,6 +256,36 @@ class NumbersOptionTests(unittest.TestCase):
         self.assertTrue(proc.call_args[0][1].numbers)
 
 
+class CompactOptionTests(unittest.TestCase):
+    # C G | C G repeated, then Am
+    SEGS = [[0.0, 2.0, "C"], [2.0, 4.0, "G"], [4.0, 6.0, "C"], [6.0, 8.0, "G"],
+            [8.0, 10.0, "A:min"]]
+    BARS = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+
+    def run_process(self, **opts):
+        opts.setdefault("bars_per_line", 2)
+        return NumbersOptionTests.run_process(self, **opts)
+
+    def test_default_output_keeps_every_line(self):
+        lines = self.run_process()
+        self.assertIn("0:00.0  bar   1  | C       | G       |", lines)
+        self.assertIn("0:04.0  bar   3  | C       | G       |", lines)
+
+    def test_compact_collapses_repeated_lines(self):
+        lines = self.run_process(compact=True)
+        self.assertIn("0:00.0  bar   1  | C       | G       |  x2", lines)
+        self.assertIn("0:08.0  bar   5  | Am      |", lines)
+        self.assertFalse(any("bar   3" in line for line in lines))
+
+    def test_flag_defaults_off(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertFalse(proc.call_args[0][1].compact)
+        code, _, proc = run_main("--compact")
+        self.assertIsNone(code)
+        self.assertTrue(proc.call_args[0][1].compact)
+
+
 class ExitStatusTests(unittest.TestCase):
     """main() returns 1 when any file is missing or undecodable, 0 otherwise,
     and always goes on to process the remaining files."""

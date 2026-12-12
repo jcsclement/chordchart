@@ -328,5 +328,73 @@ class NumberViewTests(unittest.TestCase):
         self.assertNotIn("NUMBER VIEW", text)
 
 
+class CompactTests(unittest.TestCase):
+    # verse G D Em C twice, chorus C D twice, verse once more, then a lone G bar
+    PROG = ["G", "D", "E:min", "C"] * 2 + ["C", "D"] * 4 + ["G", "D", "E:min", "C", "G"]
+    SEGS = [[2.5 * i, 2.5 * (i + 1), lab] for i, lab in enumerate(PROG)]
+    BARS = [2.5 * i for i in range(len(PROG) + 1)]
+
+    def render(self, **kw):
+        info = make_info(length=self.BARS[-1])
+        return chart.render(self.SEGS, self.SEGS, self.BARS, info, **kw)
+
+    def bar_rows(self, text, heading="BAR VIEW"):
+        lines = text.splitlines()
+        i = next(n for n, line in enumerate(lines) if line.startswith(heading))
+        j = lines.index("", i)
+        return lines[i + 2:j]
+
+    def test_default_output_is_unchanged(self):
+        text = self.render()
+        self.assertEqual(text, self.render(compact=False))
+        self.assertNotIn(" x2", text)
+        self.assertEqual(len(self.bar_rows(text)), 6)
+
+    def test_repeated_lines_collapse_with_counts(self):
+        self.assertEqual(self.bar_rows(self.render(compact=True)), [
+            "0:00.0  bar   1  | G       | D       | Em      | C       |  x2",
+            "0:20.0  bar   9  | C       | D       | C       | D       |  x2",
+            "0:40.0  bar  17  | G       | D       | Em      | C       |",
+            "0:50.0  bar  21  | G       |",
+        ])
+
+    def test_three_repeats_and_bars_per_line(self):
+        rows = self.bar_rows(self.render(compact=True, bars_per_line=2))
+        self.assertEqual(rows, [
+            "0:00.0  bar   1  | G       | D       |",
+            "0:05.0  bar   3  | Em      | C       |",
+            "0:10.0  bar   5  | G       | D       |",
+            "0:15.0  bar   7  | Em      | C       |",
+            "0:20.0  bar   9  | C       | D       |  x4",
+            "0:40.0  bar  17  | G       | D       |",
+            "0:45.0  bar  19  | Em      | C       |",
+            "0:50.0  bar  21  | G       |",
+        ])
+        # one bar per line: only the C C across the verse/chorus join repeats
+        rows = self.bar_rows(self.render(compact=True, bars_per_line=1))
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(rows[7:9], ["0:17.5  bar   8  | C       |  x2",
+                                     "0:22.5  bar  10  | D       |"])
+        self.assertEqual([r for r in rows if r.endswith("x2")], [rows[7]])
+
+    def test_only_the_bar_view_changes(self):
+        plain = self.render().splitlines()
+        compact = self.render(compact=True).splitlines()
+        i = plain.index("BAR VIEW  (each | ... | is one bar; two names = chord change mid-bar)")
+        self.assertEqual(compact[:i + 2], plain[:i + 2])
+        self.assertEqual(compact[i + 6:], plain[i + 8:])
+
+    def test_number_view_is_compacted_too(self):
+        rows = self.bar_rows(self.render(compact=True, numbers=True), "NUMBER VIEW")
+        self.assertEqual(rows[:2], [
+            "0:00.0  bar   1  | 1       | 5       | 6m      | 4       |  x2",
+            "0:20.0  bar   9  | 4       | 5       | 4       | 5       |  x2",
+        ])
+
+    def test_capo_shapes_are_compared(self):
+        rows = self.bar_rows(self.render(compact=True, transpose=-2))
+        self.assertEqual(rows[0], "0:00.0  bar   1  | F       | C       | Dm      | Bb      |  x2")
+
+
 if __name__ == "__main__":
     unittest.main()

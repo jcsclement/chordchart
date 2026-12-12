@@ -81,6 +81,7 @@ A 4-minute song takes about 10 seconds on a normal laptop.
 | `--beats-per-bar 3` | Forces 3/4 (default auto-detects 3/4 vs 4/4) |
 | `--min-dur 1.0` | Hides chords shorter than 1 second (default 0.6) |
 | `--smoothing 10` | Fewer, steadier chord changes (default 6; lower catches quick changes) |
+| `--compact` | Collapses repeated bar-view lines into one line marked x2, x3... |
 | `--out-dir charts/` | Where to save results |
 | `--engine simple` | Lightweight fallback without PyTorch (major/minor only, less accurate) |
 
