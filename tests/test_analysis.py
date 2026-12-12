@@ -6,6 +6,7 @@ synthetic data, so no audio, model weights or PyTorch are needed.
 import argparse
 import contextlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -200,6 +201,61 @@ class CliUsesAnalyzeTests(unittest.TestCase):
         lines = out.getvalue().splitlines()
         self.assertIn("Key (set)   : Db", lines)
         self.assertIn("Chords used : Db  Gb", lines)
+
+
+class ResultToJsonTests(unittest.TestCase):
+    def make_result(self, **overrides):
+        fields = dict(
+            title="song.wav", engine="simple chroma templates (major/minor)",
+            length=np.float64(8.5), tempo=np.float64(120.0), beats_per_bar=3,
+            key="E:min", bars=np.array([0.0, 1.5, 3.0]),
+            segments=[(0.0, 4.0, "E:min"), (4.0, 8.5, "N")],
+            raw_segments=[(0.0, 0.3, "C"), (0.3, 4.0, "E:min"), (4.0, 8.5, "N")],
+            notes=["a note"], key_set=True, key_flats=False)
+        fields.update(overrides)
+        return analysis.AnalysisResult(**fields)
+
+    def test_dict_has_expected_fields(self):
+        data = analysis.result_to_dict(self.make_result())
+        self.assertEqual(data, {
+            "title": "song.wav",
+            "engine": "simple chroma templates (major/minor)",
+            "length": 8.5,
+            "tempo": 120.0,
+            "beats_per_bar": 3,
+            "key": "E:min",
+            "bars": [0.0, 1.5, 3.0],
+            "segments": [{"start": 0.0, "end": 4.0, "chord": "E:min"},
+                         {"start": 4.0, "end": 8.5, "chord": "N"}],
+            "raw_segments": [{"start": 0.0, "end": 0.3, "chord": "C"},
+                             {"start": 0.3, "end": 4.0, "chord": "E:min"},
+                             {"start": 4.0, "end": 8.5, "chord": "N"}],
+        })
+        self.assertIs(type(data["length"]), float)
+        self.assertIs(type(data["bars"][0]), float)
+
+    def test_json_round_trips_and_handles_missing_values(self):
+        result = self.make_result(tempo=None, key=None, bars=[],
+                                  segments=[], raw_segments=[])
+        text = analysis.result_to_json(result)
+        self.assertTrue(text.endswith("}\n"))
+        data = json.loads(text)
+        self.assertIsNone(data["tempo"])
+        self.assertIsNone(data["key"])
+        self.assertEqual(data["bars"], [])
+        self.assertEqual(data["segments"], [])
+
+    def test_non_finite_numbers_become_null(self):
+        data = json.loads(analysis.result_to_json(
+            self.make_result(tempo=float("nan"), length=float("inf"))))
+        self.assertIsNone(data["tempo"])
+        self.assertIsNone(data["length"])
+
+    def test_result_is_not_modified(self):
+        result = self.make_result()
+        segs = list(result.segments)
+        analysis.result_to_dict(result)
+        self.assertEqual(result.segments, segs)
 
 
 if __name__ == "__main__":

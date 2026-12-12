@@ -5,7 +5,7 @@
     python chordchart.py song.m4a --separate --capo 2
 
 Writes <song>.chords.txt (the chart), <song>.lab (raw timings) and <song>.chords.csv
-next to the audio file, or into --out-dir.
+next to the audio file, or into --out-dir. With --json it also writes <song>.chords.json.
 """
 import argparse
 import csv
@@ -15,7 +15,7 @@ import sys
 import time
 
 from chordlib import chart
-from chordlib.analysis import analyze
+from chordlib.analysis import analyze, result_to_json
 from chordlib.audio import AudioDecodeError
 
 
@@ -116,7 +116,10 @@ def main(argv=None):
     p.add_argument("--compact", action="store_true",
                    help="collapse consecutive identical bar-view lines into one line "
                         "marked x2, x3...")
-    p.add_argument("--out-dir", help="where to write results (default: next to the audio file)")
+    p.add_argument("--json", action="store_true",
+                   help="also write <song>.chords.json with the analysis (key, tempo, "
+                        "bar times, simplified and raw segments; untransposed labels)")
+    p.add_argument("--out-dir",help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)
 
     failed = False
@@ -178,10 +181,14 @@ def process(path, args):
         for s, e, lab in segs:
             w.writerow(["%.2f" % s, "%.2f" % e, chart.display(lab),
                         chart.display(lab, -args.capo, beginner=args.level == "beginner")])
+    saved = ".chords.txt / .chords.csv / .lab"
+    if getattr(args, "json", False):
+        with open(stem + ".chords.json", "w", encoding="utf-8") as f:
+            f.write(result_to_json(result))
+        saved += " / .chords.json"
 
     print(text)
-    print("Saved: %s.chords.txt / .chords.csv / .lab  (%.0fs)" % (stem, time.time() - t0),
-          file=sys.stderr)
+    print("Saved: %s%s  (%.0fs)" % (stem, saved, time.time() - t0), file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Unit tests for chordchart.main(): option validation and exit status."""
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -284,6 +285,73 @@ class CompactOptionTests(unittest.TestCase):
         code, _, proc = run_main("--compact")
         self.assertIsNone(code)
         self.assertTrue(proc.call_args[0][1].compact)
+
+
+class JsonOptionTests(unittest.TestCase):
+    SEGS = [[0.0, 2.0, "C"], [2.0, 4.0, "G:7"], [4.0, 6.0, "A:min"], [6.0, 8.0, "N"]]
+    RAW = [[0.0, 0.2, "F"], [0.2, 2.0, "C"], [2.0, 4.0, "G:7"], [4.0, 6.0, "A:min"],
+           [6.0, 8.0, "N"]]
+
+    def run_process(self, **opts):
+        result = analysis.AnalysisResult(
+            title="song.wav", engine="e", length=8.0, tempo=96.0, beats_per_bar=4,
+            key="C", bars=[0.0, 2.0, 4.0, 6.0], segments=[list(s) for s in self.SEGS],
+            raw_segments=[list(s) for s in self.RAW])
+        args = dict(engine="simple", vocab="full", level="full", separate=False,
+                    keep_stems=None, capo=0, key=None, transpose=0, min_dur=0.6,
+                    smoothing=6.0, beats_per_bar=0, bars_per_line=4, no_bars=False)
+        args.update(opts)
+        with tempfile.TemporaryDirectory() as tmp:
+            args["out_dir"] = tmp
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(chordchart, "analyze", return_value=result), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                chordchart.process("song.wav", chordchart.argparse.Namespace(**args))
+            files = {}
+            for name in sorted(os.listdir(tmp)):
+                with open(os.path.join(tmp, name), encoding="utf-8") as f:
+                    files[name] = f.read()
+        return out.getvalue(), err.getvalue(), files
+
+    def test_default_writes_no_json(self):
+        out, err, files = self.run_process()
+        self.assertEqual(sorted(files), ["song.chords.csv", "song.chords.txt", "song.lab"])
+        self.assertIn(".chords.txt / .chords.csv / .lab  (", err)
+        self.assertNotIn(".chords.json", err)
+
+    def test_json_writes_file_and_keeps_other_outputs(self):
+        base_out, _, base_files = self.run_process()
+        out, err, files = self.run_process(json=True)
+        self.assertEqual(out, base_out)
+        for name, text in base_files.items():
+            self.assertEqual(files[name], text)
+        self.assertIn(".chords.txt / .chords.csv / .lab / .chords.json  (", err)
+        data = json.loads(files["song.chords.json"])
+        self.assertEqual(data["title"], "song.wav")
+        self.assertEqual(data["engine"], "e")
+        self.assertEqual(data["length"], 8.0)
+        self.assertEqual(data["tempo"], 96.0)
+        self.assertEqual(data["beats_per_bar"], 4)
+        self.assertEqual(data["key"], "C")
+        self.assertEqual(data["bars"], [0.0, 2.0, 4.0, 6.0])
+        self.assertEqual(data["segments"],
+                         [{"start": s, "end": e, "chord": c} for s, e, c in self.SEGS])
+        self.assertEqual(data["raw_segments"],
+                         [{"start": s, "end": e, "chord": c} for s, e, c in self.RAW])
+
+    def test_json_is_untransposed(self):
+        _, _, files = self.run_process(json=True, transpose=2, capo=3)
+        data = json.loads(files["song.chords.json"])
+        self.assertEqual(data["key"], "C")
+        self.assertEqual(data["segments"][1]["chord"], "G:7")
+
+    def test_flag_defaults_off(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertFalse(proc.call_args[0][1].json)
+        code, _, proc = run_main("--json")
+        self.assertIsNone(code)
+        self.assertTrue(proc.call_args[0][1].json)
 
 
 class ExitStatusTests(unittest.TestCase):

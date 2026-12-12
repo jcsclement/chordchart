@@ -4,6 +4,8 @@ analyze(path, args) runs audio loading, chord recognition, smoothing, key
 guessing and bar detection and returns an AnalysisResult that renderers and
 writers (the CLI, future exporters) can consume.
 """
+import json
+import math
 import os
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -29,6 +31,45 @@ class AnalysisResult:
     key_set: bool = False           # True when the key came from --key, not the guess
     key_flats: Optional[bool] = None  # --key spelling: True = b, False = #, None = convention
     notes: List[str] = field(default_factory=list)  # messages for the user, e.g. engine fallback
+
+
+def _json_number(value):
+    """Plain float for JSON (numpy scalars included); None for missing or non-finite."""
+    if value is None:
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
+def _json_segments(segments):
+    return [{"start": _json_number(s), "end": _json_number(e), "chord": str(lab)}
+            for s, e, lab in segments]
+
+
+def result_to_dict(result):
+    """Return a JSON-ready dict of an AnalysisResult.
+
+    Chord and key labels are kept exactly as analyze() returned them (e.g. "G:7",
+    "E:min", "N"), so the data is independent of display options like --capo or
+    --transpose. Numbers are plain floats; a missing tempo or key is None.
+    """
+    return {
+        "title": result.title,
+        "engine": result.engine,
+        "length": _json_number(result.length),
+        "tempo": _json_number(result.tempo),
+        "beats_per_bar": int(result.beats_per_bar),
+        "key": result.key,
+        "bars": [_json_number(b) for b in result.bars],
+        "segments": _json_segments(result.segments),
+        "raw_segments": _json_segments(result.raw_segments),
+    }
+
+
+def result_to_json(result):
+    """Serialise an AnalysisResult as JSON text (see result_to_dict)."""
+    return json.dumps(result_to_dict(result), indent=2, ensure_ascii=False,
+                      allow_nan=False) + "\n"
 
 
 def torch_available():
