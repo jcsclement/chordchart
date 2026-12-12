@@ -110,6 +110,9 @@ def main(argv=None):
                    help="2-12, e.g. 3 or 4; default 0 = auto-detect 3/4 vs 4/4")
     p.add_argument("--bars-per-line", type=positive_int, default=4)
     p.add_argument("--no-bars", action="store_true", help="skip beat tracking and the bar view")
+    p.add_argument("--numbers", action="store_true",
+                   help="also show the bars as Nashville numbers (1, 4, 5, 6m, b7...) "
+                        "relative to the key, below the bar view")
     p.add_argument("--out-dir", help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)
 
@@ -154,7 +157,8 @@ def process(path, args):
         # the --key spelling applies to the key as given; a shifted key uses the usual one
         info.update(key_set=True, key_flats=None if shift else result.key_flats)
     text = chart.render(segs, raw, bars, info, transpose=-args.capo,
-                        bars_per_line=args.bars_per_line, beginner=args.level == "beginner")
+                        bars_per_line=args.bars_per_line, beginner=args.level == "beginner",
+                        numbers=getattr(args, "numbers", False))
 
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(path))
     os.makedirs(out_dir, exist_ok=True)

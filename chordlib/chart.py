@@ -82,6 +82,29 @@ def display(label, transpose=0, flats=False, beginner=False):
     return names[(root + transpose) % 12] + QUALITY_DISPLAY.get(q, q)
 
 
+# scale degree names for each semitone above the tonic
+DEGREES = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]
+
+
+def nashville(label, key, beginner=False):
+    """Nashville number of a chord relative to a key, the key's tonic being 1.
+
+    ('A:min', 'C') -> '6m'; ('G:7', 'C') -> '5(7)'; ('C', 'A:min') -> 'b3'.
+    A quality starting with a digit is bracketed so it cannot be read as part
+    of the number. 'N' -> 'N.C.', 'X' -> '?'.
+    """
+    root, q = parse(label)
+    if root is None:
+        return "N.C." if q == "N" else "?"
+    if beginner:
+        q = QUALITY_TRIAD.get(q, q)
+    tonic, _ = parse(key)
+    suffix = QUALITY_DISPLAY.get(q, q)
+    if suffix[:1].isdigit():
+        suffix = "(%s)" % suffix
+    return DEGREES[(root - tonic) % 12] + suffix
+
+
 # ---------------------------------------------------------------- decoding
 
 def viterbi(probs, switch_penalty=6.0):
@@ -259,7 +282,18 @@ def fmt_time(t):
     return "%d:%04.1f" % (m, s)
 
 
-def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False):
+def _bar_rows(cells, bars, bars_per_line):
+    width = max(8, max(len(c) for c in cells) + 2) if cells else 8
+    rows = []
+    for i in range(0, len(cells), bars_per_line):
+        row = cells[i:i + bars_per_line]
+        rows.append("%s  bar %3d  | %s|" % (fmt_time(bars[i]), i + 1,
+                                           "| ".join(c.ljust(width) for c in row)))
+    return rows
+
+
+def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False,
+           numbers=False):
     kr, kq = parse(info["key"])
     shape_key = ROOTS[(kr + transpose) % 12] + ("" if kq == "maj" else ":min")
     flats = shape_key in FLAT_KEYS
@@ -300,15 +334,19 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
     if bars:
         L.append("BAR VIEW  (each | ... | is one bar; two names = chord change mid-bar)")
         L.append("-" * 72)
-        cells = []
-        for i in range(len(bars) - 1):
-            cells.append(" ".join(name(c) for c in bar_contents(segs, bars[i], bars[i + 1])))
-        width = max(8, max(len(c) for c in cells) + 2) if cells else 8
-        for i in range(0, len(cells), bars_per_line):
-            row = cells[i:i + bars_per_line]
-            L.append("%s  bar %3d  | %s|" % (fmt_time(bars[i]), i + 1,
-                                            "| ".join(c.ljust(width) for c in row)))
+        contents = [bar_contents(segs, bars[i], bars[i + 1]) for i in range(len(bars) - 1)]
+        cells = [" ".join(name(c) for c in bar) for bar in contents]
+        L.extend(_bar_rows(cells, bars, bars_per_line))
         L.append("")
+        if numbers:
+            # numbers are relative, so they are the same for the sounding key and capo shapes
+            L.append("NUMBER VIEW  (Nashville numbers, 1 = %s)"
+                     % display(info["key"], 0, key_flats))
+            L.append("-" * 72)
+            cells = [" ".join(nashville(c, info["key"], beginner) for c in bar)
+                     for bar in contents]
+            L.extend(_bar_rows(cells, bars, bars_per_line))
+            L.append("")
 
     L.append("SIMPLIFIED TIMELINE  (repeated chords merged, blips under %.1fs removed)"
              % info["min_dur"])

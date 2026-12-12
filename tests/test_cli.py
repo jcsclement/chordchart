@@ -205,6 +205,57 @@ class TransposeOutputTests(unittest.TestCase):
         self.assertIn("Transposed  : +1 semitones", out)
 
 
+class NumbersOptionTests(unittest.TestCase):
+    SEGS = [[0.0, 2.0, "C"], [2.0, 4.0, "G:7"], [4.0, 6.0, "A:min"], [6.0, 8.0, "A#"]]
+    BARS = [0.0, 2.0, 4.0, 6.0, 8.0]
+
+    def run_process(self, **opts):
+        result = analysis.AnalysisResult(
+            title="song.wav", engine="e", length=8.0, tempo=120.0, beats_per_bar=4,
+            key="C", bars=list(self.BARS), segments=[list(s) for s in self.SEGS],
+            raw_segments=[list(s) for s in self.SEGS])
+        args = dict(engine="simple", vocab="full", level="full", separate=False,
+                    keep_stems=None, capo=0, key=None, transpose=0, min_dur=0.6,
+                    smoothing=6.0, beats_per_bar=0, bars_per_line=4, no_bars=False,
+                    numbers=False)
+        args.update(opts)
+        with tempfile.TemporaryDirectory() as tmp:
+            args["out_dir"] = tmp
+            out = io.StringIO()
+            with mock.patch.object(chordchart, "analyze", return_value=result), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                chordchart.process("song.wav", chordchart.argparse.Namespace(**args))
+            with open(os.path.join(tmp, "song.chords.txt"), encoding="utf-8") as f:
+                txt = f.read()
+        self.assertEqual(out.getvalue(), txt + "\n")
+        return txt.splitlines()
+
+    def test_default_output_has_no_number_view(self):
+        lines = self.run_process()
+        self.assertIn("0:00.0  bar   1  | C       | G7      | Am      | A#      |", lines)
+        self.assertFalse(any("NUMBER VIEW" in line for line in lines))
+
+    def test_numbers_print_below_the_bar_view(self):
+        lines = self.run_process(numbers=True)
+        i = lines.index("NUMBER VIEW  (Nashville numbers, 1 = C)")
+        self.assertGreater(i, lines.index(
+            "0:00.0  bar   1  | C       | G7      | Am      | A#      |"))
+        self.assertEqual(lines[i + 2], "0:00.0  bar   1  | 1       | 5(7)    | 6m      | b7      |")
+
+    def test_numbers_with_transpose_and_capo_stay_relative(self):
+        lines = self.run_process(numbers=True, transpose=2, capo=2)
+        self.assertIn("NUMBER VIEW  (Nashville numbers, 1 = D)", lines)
+        self.assertIn("0:00.0  bar   1  | 1       | 5(7)    | 6m      | b7      |", lines)
+
+    def test_flag_defaults_off(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertFalse(proc.call_args[0][1].numbers)
+        code, _, proc = run_main("--numbers")
+        self.assertIsNone(code)
+        self.assertTrue(proc.call_args[0][1].numbers)
+
+
 class ExitStatusTests(unittest.TestCase):
     """main() returns 1 when any file is missing or undecodable, 0 otherwise,
     and always goes on to process the remaining files."""

@@ -230,5 +230,103 @@ class KeyOverrideTests(unittest.TestCase):
         self.assertIn("Key (guess) : G", lines)
 
 
+class NashvilleTests(unittest.TestCase):
+    def test_diatonic_numbers_in_a_major_key(self):
+        for label, expected in [("C", "1"), ("D:min", "2m"), ("E:min", "3m"), ("F", "4"),
+                                ("G", "5"), ("A:min", "6m"), ("B:dim", "7dim")]:
+            with self.subTest(label=label):
+                self.assertEqual(chart.nashville(label, "C"), expected)
+
+    def test_chromatic_roots_use_flat_degrees(self):
+        for label, expected in [("A#", "b7"), ("G#", "b6"), ("D#", "b3"), ("C#", "b2"),
+                                ("F#:min7", "b5m7")]:
+            with self.subTest(label=label):
+                self.assertEqual(chart.nashville(label, "C"), expected)
+
+    def test_numbers_are_relative_to_the_key(self):
+        self.assertEqual(chart.nashville("C", "G"), "4")
+        self.assertEqual(chart.nashville("F", "G"), "b7")
+        self.assertEqual(chart.nashville("A#", "A#"), "1")
+        self.assertEqual(chart.nashville("D#:min", "F#"), "6m")
+
+    def test_minor_key_tonic_is_one(self):
+        self.assertEqual(chart.nashville("A:min", "A:min"), "1m")
+        self.assertEqual(chart.nashville("C", "A:min"), "b3")
+        self.assertEqual(chart.nashville("G", "A:min"), "b7")
+        self.assertEqual(chart.nashville("E:7", "A:min"), "5(7)")
+
+    def test_qualities_starting_with_a_digit_are_bracketed(self):
+        self.assertEqual(chart.nashville("G:7", "C"), "5(7)")
+        self.assertEqual(chart.nashville("C:maj6", "C"), "1(6)")
+        self.assertEqual(chart.nashville("F:maj7", "C"), "4maj7")
+        self.assertEqual(chart.nashville("D:min7", "C"), "2m7")
+        self.assertEqual(chart.nashville("G:sus4", "C"), "5sus4")
+
+    def test_no_chord_unknown_and_beginner(self):
+        self.assertEqual(chart.nashville("N", "C"), "N.C.")
+        self.assertEqual(chart.nashville("X", "C"), "?")
+        self.assertEqual(chart.nashville("G:7", "C", beginner=True), "5")
+        self.assertEqual(chart.nashville("A:min7", "C", beginner=True), "6m")
+
+
+class NumberViewTests(unittest.TestCase):
+    # G | D | Em | C | F | D C  in G, five full bars and a split bar
+    SEGS = SEGS + [[10.0, 12.5, "F"], [12.5, 13.75, "D:7"], [13.75, 15.0, "C"]]
+    BARS = BARS + [12.5, 15.0]
+
+    def render(self, **kw):
+        info = make_info(length=15.0, **kw.pop("info", {}))
+        return chart.render(self.SEGS, self.SEGS, self.BARS, info, **kw)
+
+    def test_default_output_has_no_number_view(self):
+        text = self.render()
+        self.assertNotIn("NUMBER VIEW", text)
+        self.assertEqual(text, self.render(numbers=False))
+
+    def test_number_view_follows_the_bar_view(self):
+        lines = self.render(numbers=True).splitlines()
+        i = lines.index("NUMBER VIEW  (Nashville numbers, 1 = G)")
+        self.assertGreater(i, lines.index("0:10.0  bar   5  | F       | D7 C    |"))
+        self.assertLess(i, lines.index(
+            "SIMPLIFIED TIMELINE  (repeated chords merged, blips under 0.6s removed)"))
+        self.assertEqual(lines[i + 1], "-" * 72)
+        self.assertEqual(lines[i + 2], "0:00.0  bar   1  | 1       | 5       | 6m      | 4       |")
+        self.assertEqual(lines[i + 3], "0:10.0  bar   5  | b7      | 5(7) 4  |")
+        self.assertEqual(lines[i + 4], "")
+
+    def test_only_the_number_section_is_added(self):
+        plain = self.render().splitlines()
+        numbered = self.render(numbers=True).splitlines()
+        i = numbered.index("NUMBER VIEW  (Nashville numbers, 1 = G)")
+        self.assertEqual(numbered[:i] + numbered[i + 5:], plain)
+
+    def test_numbers_are_unchanged_by_capo(self):
+        lines = self.render(numbers=True, info=dict(capo=2), transpose=-2).splitlines()
+        self.assertIn("0:00.0  bar   1  | F       | C       | Dm      | Bb      |", lines)
+        self.assertIn("NUMBER VIEW  (Nashville numbers, 1 = G)", lines)
+        self.assertIn("0:00.0  bar   1  | 1       | 5       | 6m      | 4       |", lines)
+
+    def test_bars_per_line_and_beginner(self):
+        lines = self.render(numbers=True, bars_per_line=2, beginner=True).splitlines()
+        i = lines.index("NUMBER VIEW  (Nashville numbers, 1 = G)")
+        self.assertEqual(lines[i + 2:i + 5], [
+            "0:00.0  bar   1  | 1       | 5       |",
+            "0:05.0  bar   3  | 6m      | 4       |",
+            "0:10.0  bar   5  | b7      | 5 4     |",
+        ])
+
+    def test_flat_key_name_in_heading(self):
+        segs = [[0.0, 2.5, "A#"], [2.5, 5.0, "D#"]]
+        text = chart.render(segs, segs, [0.0, 2.5, 5.0], make_info(key="A#", length=5.0),
+                            numbers=True)
+        lines = text.splitlines()
+        self.assertIn("NUMBER VIEW  (Nashville numbers, 1 = Bb)", lines)
+        self.assertIn("0:00.0  bar   1  | 1       | 4       |", lines)
+
+    def test_no_bars_means_no_number_view(self):
+        text = chart.render(SEGS, SEGS, [], make_info(), numbers=True)
+        self.assertNotIn("NUMBER VIEW", text)
+
+
 if __name__ == "__main__":
     unittest.main()
