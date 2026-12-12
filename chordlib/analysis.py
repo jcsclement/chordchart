@@ -26,6 +26,8 @@ class AnalysisResult:
     segments: List[Segment]         # simplified (merged, reduced) segments
     raw_segments: List[Segment]     # smoothed recognizer output before merging
     meter_src: str = "auto-detected"
+    key_set: bool = False           # True when the key came from --key, not the guess
+    key_flats: Optional[bool] = None  # --key spelling: True = b, False = #, None = convention
     notes: List[str] = field(default_factory=list)  # messages for the user, e.g. engine fallback
 
 
@@ -49,7 +51,8 @@ def detect_beats(y, sr):
 
 def analyze(path, args):
     """Analyse one audio file. Uses args.engine, vocab, level, separate,
-    keep_stems, smoothing, min_dur, beats_per_bar and no_bars."""
+    keep_stems, smoothing, min_dur, beats_per_bar, no_bars and key (optional:
+    a key name such as 'Bb' or 'F#m' that replaces the guessed key)."""
     title = os.path.basename(path)
     notes = []
 
@@ -84,9 +87,16 @@ def analyze(path, args):
         tempo, beats = detect_beats(y_orig, sr)
         bars, bpb = chart.bar_grid(beats, args.beats_per_bar, length, segs)
 
+    key_text = getattr(args, "key", None)
+    if key_text:
+        key, key_flats = chart.parse_key(key_text)
+    else:
+        key, key_flats = chart.guess_key(segs), None
+
     return AnalysisResult(
         title=title, engine=engine_name, length=length, tempo=tempo,
-        beats_per_bar=bpb, key=chart.guess_key(segs), bars=bars,
+        beats_per_bar=bpb, key=key, bars=bars,
         segments=segs, raw_segments=raw,
         meter_src="auto-detected" if not args.beats_per_bar else "set by you",
+        key_set=bool(key_text), key_flats=key_flats,
         notes=notes)

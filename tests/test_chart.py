@@ -149,5 +149,60 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Chords used : Bb  Eb", lines)
 
 
+class KeyOverrideTests(unittest.TestCase):
+    def test_parse_key_accepts_common_spellings(self):
+        for text, expected in [
+            ("C", ("C", None)), ("Bb", ("A#", True)), ("F#m", ("F#:min", False)),
+            ("bb", ("A#", True)), ("Am", ("A:min", None)), ("Ebmin", ("D#:min", True)),
+            ("G minor", ("G:min", None)), ("D major", ("D", None)), ("Gb", ("F#", True)),
+            ("A:min", ("A:min", None)), (" Db ", ("C#", True)),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(chart.parse_key(text), expected)
+
+    def test_parse_key_rejects_invalid_keys(self):
+        for text in ["", "H", "X", "Bbb", "C##", "Cb", "E#", "Fx", "Cmaj7", "G7", "CM", "Am!"]:
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    chart.parse_key(text)
+
+    def render_with_key(self, text, segs, **kw):
+        key, flats = chart.parse_key(text)
+        info = make_info(key=key, key_set=True, key_flats=flats, **kw.pop("info", {}))
+        return chart.render(segs, segs, [], info, **kw).splitlines()
+
+    def test_set_key_replaces_the_key_line_and_spelling(self):
+        segs = [[0.0, 4.0, "A#"], [4.0, 8.0, "D#"]]
+        lines = self.render_with_key("A#", segs)
+        self.assertIn("Key (set)   : A#", lines)
+        self.assertIn("Chords used : A#  D#", lines)
+        lines = self.render_with_key("Bb", segs)
+        self.assertIn("Key (set)   : Bb", lines)
+        self.assertIn("Chords used : Bb  Eb", lines)
+
+    def test_set_natural_key_uses_the_usual_spelling(self):
+        segs = [[0.0, 4.0, "F"], [4.0, 8.0, "A#"]]
+        lines = self.render_with_key("F", segs)
+        self.assertIn("Key (set)   : F", lines)
+        self.assertIn("Chords used : F  Bb", lines)
+
+    def test_set_sharp_minor_key(self):
+        segs = [[0.0, 4.0, "F#:min"], [4.0, 8.0, "C#"]]
+        lines = self.render_with_key("F#m", segs)
+        self.assertIn("Key (set)   : F#m", lines)
+        self.assertIn("Chords used : F#m  C#", lines)
+
+    def test_set_key_with_capo_spells_shapes_by_shape_key(self):
+        segs = [[0.0, 4.0, "A"], [4.0, 8.0, "D"]]
+        lines = self.render_with_key("A", segs, info=dict(capo=4), transpose=-4)
+        self.assertIn("Key (set)   : A", lines)
+        self.assertIn("Capo        : 4  (chord names below are the SHAPES to play, in F)", lines)
+        self.assertIn("Chords used : F  Bb", lines)
+
+    def test_default_key_line_unchanged_without_key_set(self):
+        lines = chart.render(SEGS, SEGS, [], make_info(key_flats=None)).splitlines()
+        self.assertIn("Key (guess) : G", lines)
+
+
 if __name__ == "__main__":
     unittest.main()

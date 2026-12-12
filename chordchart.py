@@ -65,6 +65,16 @@ def beats_per_bar(text):
     return value
 
 
+def key_name(text):
+    try:
+        chart.parse_key(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "invalid key %r: use A-G with optional # or b, plus m for minor "
+            "(e.g. C, Bb, F#m)" % text)
+    return text
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Audio file -> chord chart (BTC chord recognition).")
     p.add_argument("audio", nargs="+", help="audio file(s): mp3, wav, m4a, webm, opus, flac...")
@@ -79,6 +89,9 @@ def main(argv=None):
     p.add_argument("--keep-stems", metavar="DIR", help="with --separate: save the Demucs stems in DIR")
     p.add_argument("--capo", type=capo_fret, default=0,
                    help="show chord shapes for a capo on this fret (0-11)")
+    p.add_argument("--key", type=key_name,
+                   help="use this key instead of the guess, e.g. Bb or F#m "
+                        "(also sets sharp or flat spelling)")
     p.add_argument("--min-dur", type=non_negative_float, default=0.6,
                    help="chords shorter than this many seconds are merged away (default 0.6)")
     p.add_argument("--smoothing", type=non_negative_float, default=6.0,
@@ -118,6 +131,8 @@ def process(path, args):
                 tempo=result.tempo, beats_per_bar=result.beats_per_bar,
                 meter_src=result.meter_src, key=result.key,
                 capo=args.capo, min_dur=args.min_dur)
+    if result.key_set:
+        info.update(key_set=True, key_flats=result.key_flats)
     text = chart.render(segs, raw, bars, info, transpose=-args.capo,
                         bars_per_line=args.bars_per_line, beginner=args.level == "beginner")
 

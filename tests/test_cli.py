@@ -90,6 +90,28 @@ class ValidNumericOptionTests(unittest.TestCase):
                 self.assertIs(type(value), type(expected))
 
 
+class KeyOptionTests(unittest.TestCase):
+    def test_default_is_no_key(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertIsNone(proc.call_args[0][1].key)
+
+    def test_valid_keys_accepted(self):
+        for key in ["Bb", "F#m", "C", "Am", "eb"]:
+            with self.subTest(key=key):
+                code, _, proc = run_main("--key", key)
+                self.assertIsNone(code)
+                self.assertEqual(proc.call_args[0][1].key, key)
+
+    def test_invalid_keys_exit_with_argparse_error(self):
+        for key in ["H", "Cb", "Bbb", "G7", ""]:
+            with self.subTest(key=key):
+                code, err, proc = run_main("--key", key)
+                self.assertEqual(code, 2)
+                self.assertIn("error: argument --key: invalid key %r" % key, err)
+                proc.assert_not_called()
+
+
 class ExitStatusTests(unittest.TestCase):
     """main() returns 1 when any file is missing or undecodable, 0 otherwise,
     and always goes on to process the remaining files."""

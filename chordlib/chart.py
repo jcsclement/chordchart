@@ -25,6 +25,39 @@ def parse(label):
     return ROOTS.index(root), (q or "maj")
 
 
+_KEY_LETTERS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+_KEY_MAJOR = ("", "maj", "major", ":maj")
+_KEY_MINOR = ("min", "minor", ":min")
+
+
+def parse_key(text):
+    """Parse a key name typed by the user, e.g. 'Bb', 'F#m', 'C', 'A minor'.
+
+    Returns (label, flats): label in guess_key()'s form ('A#', 'F#:min') and
+    flats True/False when the user wrote b/#, or None for a natural root (use
+    the usual convention). Raises ValueError for anything else.
+    """
+    s = text.strip()
+    if not s or s[0].upper() not in _KEY_LETTERS:
+        raise ValueError(text)
+    root = _KEY_LETTERS[s[0].upper()]
+    rest, flats = s[1:], None
+    if rest[:1] in ("#", "b"):
+        flats = rest[0] == "b"
+        root += -1 if flats else 1
+        rest = rest[1:]
+        if (s[0].upper() + ("b" if flats else "#")) in ("Cb", "Fb", "E#", "B#"):
+            raise ValueError(text)
+    suffix = rest.strip()
+    if suffix == "m" or suffix.lower() in _KEY_MINOR:
+        mode = ":min"
+    elif suffix.lower() in _KEY_MAJOR:
+        mode = ""
+    else:
+        raise ValueError(text)
+    return ROOTS[root % 12] + mode, flats
+
+
 def display(label, transpose=0, flats=False, beginner=False):
     root, q = parse(label)
     if root is None:
@@ -216,6 +249,12 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
     kr, kq = parse(info["key"])
     shape_key = ROOTS[(kr + transpose) % 12] + ("" if kq == "maj" else ":min")
     flats = shape_key in FLAT_KEYS
+    # a key set with --key may carry the user's own sharp/flat spelling
+    key_flats = info.get("key_flats")
+    if key_flats is None:
+        key_flats = info["key"] in FLAT_KEYS
+    elif not transpose:
+        flats = key_flats
     name = lambda lab: display(lab, transpose, flats, beginner)
 
     time_on = {}
@@ -232,7 +271,8 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
     L.append("Length      : %s" % fmt_time(info["length"]))
     if info.get("tempo"):
         L.append("Tempo       : ~%d BPM, %d/4 (%s)" % (round(info["tempo"]), info["beats_per_bar"], info["meter_src"]))
-    L.append("Key (guess) : %s" % display(info["key"], 0, info["key"] in FLAT_KEYS))
+    L.append("%s : %s" % ("Key (set)  " if info.get("key_set") else "Key (guess)",
+                          display(info["key"], 0, key_flats)))
     if transpose:
         L.append("Capo        : %d  (chord names below are the SHAPES to play, in %s)"
                  % (info["capo"], display(shape_key, 0, flats)))

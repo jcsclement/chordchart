@@ -91,6 +91,21 @@ class AnalyzeTests(unittest.TestCase):
         self.mocks["btc"].assert_not_called()
         self.mocks["beats"].assert_not_called()
 
+    def test_guessed_key_by_default(self):
+        r = self.run_analyze(make_args(key=None))
+        self.assertEqual(r.key, "C")
+        self.assertFalse(r.key_set)
+        self.assertIsNone(r.key_flats)
+
+    def test_key_option_overrides_guess(self):
+        r = self.run_analyze(make_args(key="Bb"))
+        self.assertEqual(r.key, "A#")
+        self.assertTrue(r.key_set)
+        self.assertTrue(r.key_flats)
+        r = self.run_analyze(make_args(key="F#m"))
+        self.assertEqual(r.key, "F#:min")
+        self.assertFalse(r.key_flats)
+
     def test_btc_engine_vocab(self):
         r = self.run_analyze(make_args(engine="btc"), torch=True)
         self.assertEqual(r.engine, "BTC transformer (170-chord vocabulary)")
@@ -170,6 +185,21 @@ class CliUsesAnalyzeTests(unittest.TestCase):
                 rows = f.read().splitlines()
             self.assertEqual(rows[0], "start_sec,end_sec,chord,chord_as_played")
             self.assertEqual(rows[1:], ["0.00,2.00,C,A#", "2.00,4.00,G7,F7"])
+
+    def test_process_uses_key_set_with_option(self):
+        segs = [[0.0, 2.0, "C#"], [2.0, 4.0, "F#"]]
+        result = analysis.AnalysisResult(
+            title="song.wav", engine="e", length=4.0, tempo=None, beats_per_bar=4,
+            key="C#", bars=[], segments=segs, raw_segments=segs,
+            key_set=True, key_flats=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = io.StringIO()
+            with mock.patch.object(chordchart, "analyze", return_value=result), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                chordchart.process("song.wav", make_args(out_dir=tmp, key="Db"))
+        lines = out.getvalue().splitlines()
+        self.assertIn("Key (set)   : Db", lines)
+        self.assertIn("Chords used : Db  Gb", lines)
 
 
 if __name__ == "__main__":
