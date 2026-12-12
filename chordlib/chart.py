@@ -1,4 +1,6 @@
 """Turn frame-level chord probabilities into a readable chord chart."""
+import os
+
 import numpy as np
 
 ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -304,8 +306,8 @@ def _bar_rows(cells, bars, bars_per_line, compact=False):
     return lines
 
 
-def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False,
-           numbers=False, compact=False):
+def _spelling(info, transpose):
+    """(shape_key, flats for chord shapes, flats for the sounding key)."""
     kr, kq = parse(info["key"])
     shape_key = ROOTS[(kr + transpose) % 12] + ("" if kq == "maj" else ":min")
     flats = shape_key in FLAT_KEYS
@@ -315,6 +317,41 @@ def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=Fa
         key_flats = info["key"] in FLAT_KEYS
     elif not transpose:
         flats = key_flats
+    return shape_key, flats, key_flats
+
+
+def render_chordpro(segs, bars, info, transpose=0, bars_per_line=4, beginner=False):
+    """ChordPro text: title, key, tempo and capo directives, then one line of
+    bracketed chords per bar-view row (bars separated by |).
+
+    Chord names are spelled as in the text chart (capo shapes when transpose
+    is set); the key directive is the sounding key. Without bars, the
+    simplified chords are listed bars_per_line to a line.
+    """
+    shape_key, flats, key_flats = _spelling(info, transpose)
+    name = lambda lab: "[%s]" % display(lab, transpose, flats, beginner)
+    L = ["{title: %s}" % (os.path.splitext(info["title"])[0] or info["title"])]
+    L.append("{key: %s}" % display(info["key"], 0, key_flats))
+    if info.get("tempo"):
+        L.append("{tempo: %d}" % round(info["tempo"]))
+    if info.get("capo"):
+        L.append("{capo: %d}" % info["capo"])
+    L.append("")
+    if bars:
+        cells = [" ".join(name(c) for c in bar_contents(segs, bars[i], bars[i + 1]))
+                 for i in range(len(bars) - 1)]
+        for i in range(0, len(cells), bars_per_line):
+            L.append("| %s |" % " | ".join(cells[i:i + bars_per_line]))
+    else:
+        chords = [name(lab) for _, _, lab in segs]
+        for i in range(0, len(chords), bars_per_line):
+            L.append(" ".join(chords[i:i + bars_per_line]))
+    return "\n".join(L) + "\n"
+
+
+def render(segs, raw_segs, bars, info, transpose=0, bars_per_line=4, beginner=False,
+           numbers=False, compact=False):
+    shape_key, flats, key_flats = _spelling(info, transpose)
     name = lambda lab: display(lab, transpose, flats, beginner)
 
     time_on = {}

@@ -5,7 +5,8 @@
     python chordchart.py song.m4a --separate --capo 2
 
 Writes <song>.chords.txt (the chart), <song>.lab (raw timings) and <song>.chords.csv
-next to the audio file, or into --out-dir. With --json it also writes <song>.chords.json.
+next to the audio file, or into --out-dir. With --json it also writes <song>.chords.json;
+with --chordpro, <song>.cho.
 """
 import argparse
 import csv
@@ -119,6 +120,9 @@ def main(argv=None):
     p.add_argument("--json", action="store_true",
                    help="also write <song>.chords.json with the analysis (key, tempo, "
                         "bar times, simplified and raw segments; untransposed labels)")
+    p.add_argument("--chordpro", action="store_true",
+                   help="also write <song>.cho in ChordPro format (title, key, tempo and "
+                        "capo directives, one line of [chords] per bar-view row)")
     p.add_argument("--out-dir",help="where to write results (default: next to the audio file)")
     args = p.parse_args(argv)
 
@@ -186,6 +190,13 @@ def process(path, args):
         with open(stem + ".chords.json", "w", encoding="utf-8") as f:
             f.write(result_to_json(result))
         saved += " / .chords.json"
+    if getattr(args, "chordpro", False):
+        cho = chart.render_chordpro(segs, bars, info, transpose=-args.capo,
+                                    bars_per_line=args.bars_per_line,
+                                    beginner=args.level == "beginner")
+        with open(stem + ".cho", "w", encoding="utf-8") as f:
+            f.write(cho)
+        saved += " / .cho"
 
     print(text)
     print("Saved: %s%s  (%.0fs)" % (stem, saved, time.time() - t0), file=sys.stderr)

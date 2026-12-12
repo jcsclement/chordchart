@@ -354,6 +354,43 @@ class JsonOptionTests(unittest.TestCase):
         self.assertTrue(proc.call_args[0][1].json)
 
 
+class ChordProOptionTests(unittest.TestCase):
+    SEGS, RAW = JsonOptionTests.SEGS, JsonOptionTests.RAW
+
+    def run_process(self, **opts):
+        return JsonOptionTests.run_process(self, **opts)
+
+    def test_default_writes_no_chordpro(self):
+        _, err, files = self.run_process()
+        self.assertNotIn("song.cho", files)
+        self.assertIn(".chords.txt / .chords.csv / .lab  (", err)
+        self.assertNotIn(".lab / .cho", err)
+
+    def test_chordpro_writes_file_and_keeps_other_outputs(self):
+        base_out, _, base_files = self.run_process()
+        out, err, files = self.run_process(chordpro=True)
+        self.assertEqual(out, base_out)
+        for name, text in base_files.items():
+            self.assertEqual(files[name], text)
+        self.assertIn(".chords.txt / .chords.csv / .lab / .cho  (", err)
+        self.assertEqual(files["song.cho"],
+                         "{title: song}\n{key: C}\n{tempo: 96}\n\n| [C] | [G7] | [Am] |\n")
+
+    def test_chordpro_with_capo_and_transpose(self):
+        _, _, files = self.run_process(chordpro=True, transpose=2, capo=2, bars_per_line=2)
+        self.assertEqual(files["song.cho"].splitlines(),
+                         ["{title: song}", "{key: D}", "{tempo: 96}", "{capo: 2}", "",
+                          "| [C] | [G7] |", "| [Am] |"])
+
+    def test_flag_defaults_off(self):
+        code, _, proc = run_main()
+        self.assertIsNone(code)
+        self.assertFalse(proc.call_args[0][1].chordpro)
+        code, _, proc = run_main("--chordpro")
+        self.assertIsNone(code)
+        self.assertTrue(proc.call_args[0][1].chordpro)
+
+
 class ExitStatusTests(unittest.TestCase):
     """main() returns 1 when any file is missing or undecodable, 0 otherwise,
     and always goes on to process the remaining files."""

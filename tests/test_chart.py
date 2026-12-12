@@ -396,5 +396,38 @@ class CompactTests(unittest.TestCase):
         self.assertEqual(rows[0], "0:00.0  bar   1  | F       | C       | Dm      | Bb      |  x2")
 
 
+class ChordProTests(unittest.TestCase):
+    def test_directives_and_one_line_per_bar_row(self):
+        text = chart.render_chordpro(SEGS, BARS, make_info(), bars_per_line=2)
+        self.assertEqual(text.splitlines(),
+                         ["{title: demo}", "{key: G}", "{tempo: 96}", "",
+                          "| [G] | [D] |", "| [Em] | [C] |"])
+
+    def test_split_bar_has_two_bracketed_chords(self):
+        segs = [[0.0, 1.25, "G"], [1.25, 2.5, "D:7"], [2.5, 5.0, "C"]]
+        text = chart.render_chordpro(segs, [0.0, 2.5, 5.0], make_info())
+        self.assertIn("| [G] [D7] | [C] |", text.splitlines())
+
+    def test_capo_shapes_and_sounding_key(self):
+        text = chart.render_chordpro(SEGS, BARS, make_info(capo=2), transpose=-2)
+        lines = text.splitlines()
+        self.assertIn("{key: G}", lines)
+        self.assertIn("{capo: 2}", lines)
+        self.assertIn("| [F] | [C] | [Dm] | [Bb] |", lines)
+
+    def test_no_tempo_no_capo_and_no_bars(self):
+        segs = SEGS + [[10.0, 11.0, "N"]]
+        text = chart.render_chordpro(segs, [], make_info(tempo=None), bars_per_line=4)
+        self.assertEqual(text.splitlines(),
+                         ["{title: demo}", "{key: G}", "", "[G] [D] [Em] [C]", "[N.C.]"])
+
+    def test_flat_key_spelling_and_beginner(self):
+        segs = [[0.0, 2.5, "A#:maj7"], [2.5, 5.0, "D#"]]
+        text = chart.render_chordpro(segs, [0.0, 2.5, 5.0],
+                                     make_info(key="A#", title="x"), beginner=True)
+        self.assertEqual(text.splitlines(),
+                         ["{title: x}", "{key: Bb}", "{tempo: 96}", "", "| [Bb] | [Eb] |"])
+
+
 if __name__ == "__main__":
     unittest.main()
