@@ -2,6 +2,7 @@
 analyze() mocked, so no audio, model weights or network are needed."""
 import contextlib
 import io
+import json
 import os
 import types
 import unittest
@@ -56,12 +57,12 @@ def request(method, path, body=b"", headers=None):
     return status, hdrs, payload
 
 
-def upload(body, name="My Song.mp3", **extra_headers):
+def upload(body, name="My Song.mp3", query="", **extra_headers):
     headers = {"Content-Length": str(len(body)),
                "Content-Type": "application/octet-stream",
                "X-File-Name": urllib.parse.quote(name)}
     headers.update(extra_headers)
-    return request("POST", "/chart", body, headers)
+    return request("POST", "/chart" + ("?" + query if query else ""), body, headers)
 
 
 class PageTests(unittest.TestCase):
@@ -73,11 +74,49 @@ class PageTests(unittest.TestCase):
         self.assertEqual(int(hdrs["content-length"]), len(body))
         self.assertIn('type="file"', page)
         self.assertIn("Make chart", page)
-        self.assertIn('fetch("/chart"', page)
+        self.assertIn('fetch("/chart?" + params.toString()', page)
         self.assertIn("body: file", page)
         self.assertIn("const MAX_BYTES = %d;" % web.MAX_UPLOAD_BYTES, page)
         self.assertNotIn("http://", page)
         self.assertNotIn("https://", page)
+
+    def test_page_uses_clement_theme_served_locally(self):
+        page = request("GET", "/")[2].decode("utf-8")
+        self.assertIn('<script src="/clement.js"></script>', page)
+        self.assertIn('Clement.init({theme: "calm"})', page)
+        self.assertIn('Clement.picker(document.getElementById("picker"))', page)
+        self.assertIn('class="cl-btn"', page)
+        self.assertIn("Clement.tokens(", page)
+
+    def test_page_shows_progress_bar_while_preparing(self):
+        page = request("GET", "/")[2].decode("utf-8")
+        status_box = page.index('<div id="status">')
+        bar = page.index('role="progressbar"')
+        # The bar sits below the status text, inside the status box that the
+        # page shows while the lead sheet is being prepared.
+        self.assertLess(page.index('id="statusText"'), bar)
+        self.assertLess(status_box, bar)
+        self.assertIn('aria-label="Preparing the lead sheet"', page)
+        self.assertIn('id="elapsed"', page)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", page)
+        self.assertNotIn("cl-spinner", page)
+
+    def test_page_shows_time_taken_beside_the_heading(self):
+        page = request("GET", "/")[2].decode("utf-8")
+        head = page.index('<div class="card-head"><h1>Make a lead sheet</h1>')
+        took = page.index('<span id="took"')
+        self.assertLess(head, took)
+        self.assertLess(took, page.index("</div>", head) + 1)
+        self.assertIn('"Made in " + seconds.toFixed(1) + " s"', page)
+        self.assertIn(".card-head { display: flex; justify-content: space-between;", page)
+
+    def test_clement_script_is_served(self):
+        status, hdrs, body = request("GET", "/clement.js")
+        self.assertEqual(status, 200)
+        self.assertTrue(hdrs["content-type"].startswith("text/javascript"))
+        self.assertEqual(int(hdrs["content-length"]), len(body))
+        self.assertIn(b"Clement", body)
+        self.assertIn(b"calm", body)
 
     def test_unknown_path_is_404(self):
         self.assertEqual(request("GET", "/nope")[0], 404)
@@ -136,6 +175,21 @@ class ChartTests(unittest.TestCase):
         self.assertIn("boom", body.decode("utf-8"))
         self.assertFalse(os.path.exists(seen["path"]))
 
+    def test_system_exit_from_analysis_is_an_error_not_a_crash(self):
+        seen = {}
+
+        def fake_analyze(path, args):
+            seen["path"] = path
+            seen["separate"] = args.separate
+            raise SystemExit("Demucs is not installed. Run:  pip install -r requirements-separation.txt")
+
+        with mock.patch.object(web, "analyze", side_effect=fake_analyze):
+            status, _, body = upload(b"data", query="separate=1")
+        self.assertEqual(status, 500)
+        self.assertTrue(seen["separate"])
+        self.assertIn("Demucs is not installed", body.decode("utf-8"))
+        self.assertFalse(os.path.exists(seen["path"]))
+
     def test_rejects_files_over_100_mb_without_analysing(self):
         with mock.patch.object(web, "analyze") as analyze, \
                 mock.patch.object(web.tempfile, "mkstemp") as mkstemp:
@@ -182,6 +236,113 @@ class ChartTests(unittest.TestCase):
         self.assertFalse(os.path.exists(made[0]))
 
 
+class SettingsTests(unittest.TestCase):
+    def test_every_cli_option_is_on_the_page(self):
+        cli = {a.dest for a in web.build_parser()._actions} - web.NOT_ON_PAGE
+        on_page = {dest for _, fields in web.SETTINGS for dest, _ in fields}
+        self.assertEqual(on_page, cli)
+        page = request("GET", "/")[2].decode("utf-8")
+        for dest in cli:
+            self.assertIn('name="%s"' % dest, page)
+        self.assertNotIn('name="out_dir"', page)
+
+    def test_settings_left_pane_and_chords_center_pane(self):
+        page = web.render_page()
+        aside = page[page.index('<aside id="settings"'):page.index("</aside>")]
+        center = page[page.index('<main id="center">'):page.index("</main>")]
+        self.assertIn('<form id="options"', aside)
+        self.assertIn('id="reset"', aside)
+        self.assertIn('name="capo"', aside)
+        self.assertIn('id="file"', center)
+        self.assertIn('<iframe id="sheet"', center)
+        self.assertIn('id="downloads"', center)
+        self.assertLess(page.index("<aside"), page.index("<main"))  # left, then center
+
+    def test_page_preselects_the_server_engine(self):
+        page = web.render_page("simple")
+        self.assertIn('<option value="simple" selected>', page)
+        self.assertIn('data-default="simple"', page)
+
+    def test_defaults_match_the_cli(self):
+        args = web.parse_settings("", "btc")
+        cli = web.build_parser().parse_args(["x"])
+        for dest in vars(args):
+            if dest != "out_dir":
+                self.assertEqual(getattr(args, dest), getattr(cli, dest), dest)
+        self.assertIsNone(args.out_dir)
+
+    def test_settings_are_parsed_like_cli_options(self):
+        args = web.parse_settings(
+            "engine=simple&vocab=majmin&level=beginner&smoothing=9&min_dur=1.5"
+            "&beats-per-bar=3&bars_per_line=2&no_bars=0&key=Bb&transpose=-2&capo=3"
+            "&numbers=1&compact=on&json=true&chordpro=yes&separate=&keep_stems=&format=bundle",
+            "btc")
+        self.assertEqual((args.engine, args.vocab, args.level), ("simple", "majmin", "beginner"))
+        self.assertEqual((args.smoothing, args.min_dur), (9.0, 1.5))
+        self.assertEqual((args.beats_per_bar, args.bars_per_line, args.no_bars), (3, 2, False))
+        self.assertEqual((args.key, args.transpose, args.capo), ("Bb", -2, 3))
+        self.assertTrue(args.numbers and args.compact and args.json and args.chordpro)
+        self.assertFalse(args.separate)
+        self.assertIsNone(args.keep_stems)
+
+    def test_invalid_settings_raise_with_the_parser_message(self):
+        for query, words in [("capo=12", "between 0 and 11"), ("key=H", "invalid key"),
+                             ("engine=fast", "invalid choice"), ("out_dir=x", "unknown setting"),
+                             ("audio=x", "unknown setting"), ("numbers=maybe", "use 1 or 0"),
+                             ("capo=1&capo=2", "given twice"), ("smoothing=-1", "at least 0")]:
+            with self.assertRaises(web.OptionError) as ctx:
+                web.parse_settings(query)
+            self.assertIn(words, str(ctx.exception), query)
+
+    def test_invalid_setting_is_400_without_analysing(self):
+        with mock.patch.object(web, "analyze") as analyze:
+            status, hdrs, body = upload(b"data", query="capo=99")
+        self.assertEqual(status, 400)
+        self.assertIn("Invalid setting", body.decode("utf-8"))
+        self.assertIn("between 0 and 11", body.decode("utf-8"))
+        analyze.assert_not_called()
+
+    def test_settings_reach_analysis_and_lead_sheet(self):
+        seen = {}
+
+        def fake_analyze(path, args):
+            seen["args"] = args
+            return make_result()
+
+        with mock.patch.object(web, "analyze", side_effect=fake_analyze):
+            status, _, body = upload(b"data", query="capo=2&numbers=1&engine=btc")
+        page = body.decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertEqual((seen["args"].capo, seen["args"].engine), (2, "btc"))
+        self.assertIn("Capo: <b>2 (shapes in Bb)</b>", page)   # C sounding = Bb shapes
+        self.assertIn('<div class="nashville">5</div>', page)
+
+    def test_bundle_returns_sheet_files_and_notes(self):
+        result = make_result()
+        result.notes = ["PyTorch not installed: falling back to the simple engine."]
+        with mock.patch.object(web, "analyze", return_value=result):
+            status, hdrs, body = upload(b"data", name="Song.wav",
+                                        query="format=bundle&json=1&chordpro=1")
+        self.assertEqual(status, 200)
+        self.assertTrue(hdrs["content-type"].startswith("application/json"))
+        data = json.loads(body.decode("utf-8"))
+        self.assertIn("<h1>Song</h1>", data["sheet"])
+        names = [f["name"] for f in data["files"]]
+        self.assertEqual(names, ["Song.leadsheet.html", "Song.chords.txt", "Song.lab",
+                                 "Song.chords.csv", "Song.chords.json", "Song.cho"])
+        self.assertEqual(data["files"][0]["text"], data["sheet"])
+        self.assertIn("CHORD CHART  -  Song.wav", data["files"][1]["text"])
+        self.assertIn("{title: Song}", data["files"][5]["text"])
+        self.assertEqual(data["notes"], result.notes)
+
+    def test_bundle_without_extras_has_the_default_files(self):
+        with mock.patch.object(web, "analyze", return_value=make_result()):
+            body = upload(b"data", name="Song.wav", query="format=bundle")[2]
+        names = [f["name"] for f in json.loads(body.decode("utf-8"))["files"]]
+        self.assertEqual(names, ["Song.leadsheet.html", "Song.chords.txt", "Song.lab",
+                                 "Song.chords.csv"])
+
+
 class HelperTests(unittest.TestCase):
     def test_upload_name(self):
         self.assertEqual(web.upload_name(urllib.parse.quote("C:\\music\\Song é.mp3")), "Song é.mp3")
@@ -200,6 +361,28 @@ class HelperTests(unittest.TestCase):
             self.assertEqual(server.analysis_args.engine, "simple")
         finally:
             server.server_close()
+
+    def test_idle_open_connection_does_not_block_other_requests(self):
+        import http.client
+        import socket
+        import threading
+        server = web.make_server(port=0, engine="simple")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        idle = socket.create_connection(("127.0.0.1", port), timeout=5)  # like a browser tab
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/clement.js")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+            conn.close()
+        finally:
+            idle.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,20 @@
+/* Tailwind CSS v4 theme for Clement.js
+   In your main CSS:  @import "tailwindcss";  @import "./clement.tailwind.css";
+   Then: bg-c-bg text-c-ink bg-c-primary text-c-on-primary border-c-border rounded-c shadow-c ease-c font-c
+   Colours follow whichever Clement theme and mode is active. */
+@theme inline {
+  --color-c-bg: var(--c-bg);
+  --color-c-surface: var(--c-surface);
+  --color-c-ink: var(--c-ink);
+  --color-c-muted: var(--c-muted);
+  --color-c-primary: var(--c-primary);
+  --color-c-on-primary: var(--c-on-primary);
+  --color-c-accent: var(--c-accent);
+  --color-c-border: var(--c-border);
+  --color-c-soft: var(--c-soft);
+  --radius-c: var(--c-radius);
+  --radius-c-box: var(--c-radius-box);
+  --font-c: var(--c-font);
+  --shadow-c: 0 8px 24px -12px var(--c-shadow);
+  --ease-c: var(--c-ease);
+}

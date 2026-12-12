@@ -1,0 +1,12 @@
+{
+  "name": "clement-theme",
+  "version": "1.1.0",
+  "description": "A gentle theme library named after the meaning of Clement: merciful, gentle, mild, calm. Five themes, light and dark, one file.",
+  "main": "clement.js",
+  "browser": "clement.js",
+  "files": ["clement.js", "README.md", "sample.html", "adapters"],
+  "repository": "github:jcsclement/clement-theme",
+  "keywords": ["theme", "css-variables", "dark-mode", "design-tokens"],
+  "author": "Clement Selvaraj Juney",
+  "license": "MIT"
+}

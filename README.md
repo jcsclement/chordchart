@@ -33,6 +33,13 @@ You need **Python 3.10 or newer** and, ideally, **ffmpeg**.
 | Windows | python.org installer (tick "Add to PATH") | `winget install ffmpeg` |
 | Linux | usually installed | `sudo apt install ffmpeg` |
 
+No admin rights for ffmpeg? Unzip a portable build (for example the "essentials" zip
+from gyan.dev) anywhere under `tools/` in this folder: chordchart finds
+`tools/**/bin/ffmpeg.exe` on its own. Order of lookup: the `CHORDCHART_FFMPEG`
+environment variable (full path to the program), then `ffmpeg` on PATH, then `tools/`.
+Without ffmpeg, mp3, wav, flac and ogg still work, but m4a, webm and AAC files don't,
+even when they are named `.mp3`, which some YouTube downloaders do.
+
 Then, in a terminal, inside this folder:
 
 ```bash
@@ -69,40 +76,119 @@ The chart prints in the terminal and is saved next to the audio file:
 
 A 4-minute song takes about 10 seconds on a normal laptop.
 
-## 3. Useful options
+## 3. All settings
 
-| Option | What it does |
-|---|---|
-| `--capo 2` | Shows the chord **shapes** to play with a capo on fret 2 |
-| `--level beginner` | Reduces every chord to a basic triad (G7 to G, Am7 to Am, Dsus4 stays) |
-| `--vocab majmin` | Uses the major/minor-only model (simpler, sometimes steadier) |
-| `--separate` | Removes vocals and drums with Demucs first. Helps on busy mixes, takes a few minutes |
-| `--keep-stems DIR` | With `--separate`, keeps the separated stems (handy for practice tracks) |
-| `--beats-per-bar 3` | Forces 3/4 (default auto-detects 3/4 vs 4/4) |
-| `--min-dur 1.0` | Hides chords shorter than 1 second (default 0.6) |
-| `--smoothing 10` | Fewer, steadier chord changes (default 6; lower catches quick changes) |
-| `--compact` | Collapses repeated bar-view lines into one line marked x2, x3... |
-| `--out-dir charts/` | Where to save results |
-| `--engine simple` | Lightweight fallback without PyTorch (major/minor only, less accurate) |
+Every setting is optional; with none, you get the defaults below. The same settings
+are on the web page (see [Web page](#web-page-optional)), except where noted.
 
-You can pass several files at once: `python chordchart.py songs/*.mp3 --out-dir charts/`.
+```bash
+python chordchart.py AUDIO [AUDIO ...] [options]
+python chordchart.py --help            # this list, in the terminal
+```
+
+### Recognition: what chords are heard
+
+| Option | Values (default) | What it does |
+|---|---|---|
+| `--engine` | `btc` or `simple` (`btc`) | `btc` is the transformer model: accurate, needs PyTorch. `simple` matches chroma templates: major/minor only, less accurate, no PyTorch. Without PyTorch, `btc` falls back to `simple` and says so |
+| `--vocab` | `full` or `majmin` (`full`) | `full` knows 170 chords (7ths, sus, dim, aug...); `majmin` uses the major/minor-only model (simpler, sometimes steadier). BTC only |
+| `--level` | `full` or `beginner` (`full`) | `beginner` reduces every chord to a basic triad (G7 to G, Am7 to Am; Dsus4 stays) |
+| `--smoothing` | number, 0 or more (`6`) | Higher = fewer, steadier chord changes; lower catches quick changes |
+| `--min-dur` | seconds, 0 or more (`0.6`) | Chords shorter than this are merged into their neighbours |
+| `--separate` | on/off (off) | Removes vocals and drums with Demucs first. Helps on busy mixes, takes a few minutes. Needs `requirements-separation.txt` (see [Stem separation](#stem-separation-optional)) |
+| `--keep-stems DIR` | folder (none) | With `--separate`: also saves the separated stems in `DIR` (handy for practice tracks) |
+
+### Bars and rhythm
+
+| Option | Values (default) | What it does |
+|---|---|---|
+| `--beats-per-bar` | `0`, or `2` to `12` (`0`) | `0` auto-detects 3/4 vs 4/4; any other number forces it, e.g. `3` for a waltz |
+| `--bars-per-line` | whole number, 1 or more (`4`) | Bars on each line of the bar view, the ChordPro file and the lead sheet |
+| `--no-bars` | on/off (off) | Skips beat tracking: no tempo, no bar view, just the timeline |
+
+### Key and playing
+
+| Option | Values (default) | What it does |
+|---|---|---|
+| `--key` | key name (guessed) | Uses this key instead of the guess, e.g. `G`, `Bb`, `F#m`, `Ebm`. Also sets sharp or flat spelling of the chords |
+| `--transpose` | `-11` to `11` semitones (`0`) | Shifts the key and every chord name, e.g. `2` turns G into A. Applies to the chart, CSV, ChordPro and lead sheet; `.lab` and `.chords.json` keep the original labels |
+| `--capo` | fret `0` to `11` (`0`) | Shows the chord **shapes** to play with a capo on that fret (the key line still shows the sounding key). Combines with `--transpose` |
+
+### Chart and output files
+
+| Option | Values (default) | What it does |
+|---|---|---|
+| `--numbers` | on/off (off) | Adds a Nashville number view (1, 4, 5, 6m, b7...) relative to the key, below the bar view; on the web page, numbers under each bar |
+| `--compact` | on/off (off) | Collapses consecutive identical bar-view lines into one line marked x2, x3... |
+| `--json` | on/off (off) | Also writes `<song>.chords.json`: title, engine, length, tempo, beats per bar, key, bar times, simplified and raw segments (untransposed labels) |
+| `--chordpro` | on/off (off) | Also writes `<song>.cho` in ChordPro format: title, key, tempo and capo directives, one line of `[chords]` per bar-view row |
+| `--out-dir DIR` | folder (next to the audio) | Where to save the results. CLI only: the web page offers downloads instead |
+
+Files written for each song:
+
+| File | When | Contents |
+|---|---|---|
+| `<song>.chords.txt` | always | The chart: header, bar view, number view (`--numbers`), simplified timeline |
+| `<song>.chords.csv` | always | Simplified timeline for a spreadsheet: start, end, chord, chord as played (capo shape) |
+| `<song>.lab` | always | Raw, unsimplified chord timings (standard .lab format, opens in Sonic Visualiser) |
+| `<song>.chords.json` | `--json` | The analysis as data, for other programs |
+| `<song>.cho` | `--chordpro` | ChordPro song sheet, for apps like OnSong or SongbookPro |
+
+### Examples
+
+```bash
+python chordchart.py song.mp3 --capo 2 --level beginner        # easy shapes for a capo on 2
+python chordchart.py song.mp3 --key Bb --numbers               # set the key, add Nashville numbers
+python chordchart.py song.mp3 --transpose -2 --compact         # down a tone, shorter chart
+python chordchart.py waltz.wav --beats-per-bar 3 --bars-per-line 6
+python chordchart.py song.mp3 --json --chordpro --out-dir charts/
+python chordchart.py songs/*.mp3 --out-dir charts/              # several files at once
+```
+
+The command exits with status 0 when every file was charted, and 1 when a file was
+missing or could not be decoded (the other files are still charted).
 
 ## Web page (optional)
 
 Prefer clicking to typing? Start the local web page:
 
 ```bash
-python -m chordlib.web                  # add --engine simple without PyTorch, --port 8080 to change port
+python -m chordlib.web
 ```
 
 Then open <http://127.0.0.1:8000/> in your browser, pick an audio file and click
 **Make chart**. The lead sheet (bar grid with key, tempo and chords used) appears on the
-page; if the file can't be analysed, the error is shown there instead.
+page, with download buttons for the lead sheet (`.leadsheet.html`), the chart
+(`.chords.txt`), `.chords.csv` and `.lab`, plus `.chords.json` and `.cho` when those
+settings are on. If the file can't be analysed, the error is shown on the page instead.
+
+The page has two panes: **Settings** on the left, and the upload button and the chords
+in the centre (on a narrow window the settings move below). The settings pane has every option from [All settings](#3-all-settings)
+except `--out-dir`, grouped as on this page, with the same defaults and limits. The page
+remembers your changes in this browser, shows how many differ from the defaults, and
+**Reset to defaults** clears them. The theme picker at the top switches between the five
+Clement themes (Calm by default) and light, dark or automatic mode; the lead sheet
+follows it, and prints in black on white.
+
+Server options:
+
+| Option | Values (default) | What it does |
+|---|---|---|
+| `--port` | port number (`8000`) | Port on 127.0.0.1, e.g. `--port 8080` if 8000 is taken |
+| `--engine` | `btc` or `simple` (`btc`) | The engine preselected on the page, e.g. `simple` without PyTorch |
+
+For scripts: `POST /chart` takes the audio file as the raw request body, its name in an
+`X-File-Name` header (URL-encoded), and the settings as query parameters named like the
+options without the dashes (`/chart?capo=2&numbers=1&beats_per_bar=3`; on/off settings
+take `1` or `0`). It answers with the lead sheet HTML, or with JSON
+(`{"sheet", "files": [{"name", "text"}], "notes"}`) when you add `format=bundle`. An
+invalid setting gets a 400 with the same message as the CLI.
 
 The server listens on 127.0.0.1 only, so other computers can't reach it, and it uses
-only the Python standard library on top of the normal setup. Files up to 100 MB are
-accepted. Each upload is saved to a temporary file for the analysis and deleted right
-after. Press Ctrl+C in the terminal to stop the server.
+only the Python standard library on top of the normal setup; the page and its theme
+load nothing from the internet. Files up to 100 MB are accepted. Each upload is saved
+to a temporary file for the analysis and deleted right after. It handles one upload at
+a time. Press Ctrl+C in the terminal to stop the server.
 
 ## Stem separation (optional)
 
@@ -187,6 +273,9 @@ git commit -m "Initial project baseline"
 git switch -c ralph/chordchart
 .\ralph.ps1 -MaxIterations 3
 ```
+
+Runner settings: `-MaxIterations` (1 to 20, default 1) is how many tasks to do in one run;
+`-MaxTurns` (1 to 100, default 30) caps the Claude turns per task.
 
 Review the resulting commits before sharing them. Add small, independently testable tasks to `.ralph/TASKS.md`; read [`Agents.md`](Agents.md) and [`.ralph/WORKFLOW.md`](.ralph/WORKFLOW.md) for the agent instructions and safety checks.
 See [`Implementation_plan.md`](Implementation_plan.md) for the staged roadmap toward a phone app.

@@ -1,0 +1,22 @@
+@* Drop-in theme picker: <ClementPicker /> (Blazor Server needs an interactive render mode). *@
+@namespace Clement
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div @ref="_el" class="@Class"></div>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    private ElementReference _el;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("clementInterop.picker", _el);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("clementInterop.disposePicker", _el); }
+        catch (JSDisconnectedException) { }
+    }
+}

@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
 *.part
+
+# local tools such as a portable ffmpeg (large binaries)
+tools/

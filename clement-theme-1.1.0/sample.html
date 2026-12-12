@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clement.js sample</title>
+<meta name="claude:search" content="A sample page styled with the Clement.js theme library, showing every kind of element and control: typography, buttons, text inputs, selects, checkboxes, radios, toggles, sliders, alerts, progress, tables, tabs, chips, accordions, dialogs, toasts and tooltips. A theme picker switches between five gentle themes in light and dark. Like a UI kit or component kitchen sink.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="clement.js"></script>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.55 "Nunito",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{line-height:1.1;margin:0 0 10px;font-weight:800}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+section{padding:36px 0;border-top:1px solid var(--c-border)}
+section>.wrap>h2{font-size:28px;margin-bottom:18px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:10;background:var(--c-surface);border-bottom:1px solid var(--c-border)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-block:10px}
+.brand{font-weight:800;font-size:20px;display:flex;align-items:center;gap:10px}
+.brand i{width:28px;height:28px;border-radius:50%;background:var(--c-primary);display:inline-block}
+.hero{background:var(--c-primary);color:var(--c-on-primary);padding:48px 0}
+.hero h1{font-size:clamp(36px,6vw,56px)}
+.hero p{max-width:40em;font-size:18px;margin:0 0 20px}
+.hero .cl-btn{background:var(--c-on-primary);color:var(--c-primary)}
+.hero .cl-btn--ghost{background:transparent;color:var(--c-on-primary);border-color:currentColor}
+</style>
+<header class="bar">
+  <div class="wrap">
+    <div class="brand"><i></i>Clement.js</div>
+    <div id="picker"></div>
+  </div>
+</header>
+<div class="hero">
+  <div class="wrap">
+    <h1>Every element, gently styled</h1>
+    <p>This page uses only the Clement.js classes and variables. Pick a theme or switch light and dark at the top, and everything below changes with it.</p>
+    <div class="row"><button class="cl-btn" id="heroToast">Show a toast</button><button class="cl-btn cl-btn--ghost" id="heroDlg">Open a dialog</button></div>
+  </div>
+</div>
+
+<section>
+  <div class="wrap grid">
+    <div>
+      <h2>Typography</h2>
+      <h1>Heading one</h1>
+      <h2>Heading two</h2>
+      <h3>Heading three</h3>
+      <h4>Heading four</h4>
+      <p>Body text reads at a calm 16px. Here is a <a href="#forms">link</a>, some <strong>bold</strong>, some <em>italic</em>, a bit of <code>inline code</code>, and a shortcut: <span class="cl-kbd">Ctrl</span> + <span class="cl-kbd">K</span>.</p>
+      <p class="cl-muted">Muted text for secondary details and captions.</p>
+      <blockquote style="margin:0;padding:10px 16px;border-inline-start:4px solid var(--c-accent);background:var(--c-soft);border-radius:8px">Blessed are the merciful. A quote block with an accent edge.</blockquote>
+    </div>
+    <div>
+      <h2>Lists</h2>
+      <ul><li>Unordered item one</li><li>Unordered item two<ul><li>Nested item</li></ul></li><li>Unordered item three</li></ul>
+      <ol><li>First step</li><li>Second step</li><li>Third step</li></ol>
+      <hr class="cl-divider">
+      <dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0">
+        <dt style="font-weight:700">Theme</dt><dd style="margin:0" id="dlTheme">Calm</dd>
+        <dt style="font-weight:700">Mode</dt><dd style="margin:0" id="dlMode">Auto</dd>
+        <dt style="font-weight:700">Meaning</dt><dd style="margin:0" class="cl-muted" id="dlMeaning"></dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Buttons</h2>
+    <div class="row">
+      <button class="cl-btn">Primary</button>
+      <button class="cl-btn cl-btn--soft">Soft</button>
+      <button class="cl-btn cl-btn--ghost">Ghost</button>
+      <button class="cl-btn" disabled style="opacity:.5;cursor:not-allowed">Disabled</button>
+      <button class="cl-btn cl-tip" data-tip="Tooltips use data-tip">Hover me</button>
+      <button class="cl-btn cl-btn--soft" id="loadBtn"><span>Load</span></button>
+    </div>
+    <h3 style="margin-top:24px">Chips</h3>
+    <div class="row" id="chips">
+      <button class="cl-chip" aria-pressed="true">Worship</button>
+      <button class="cl-chip" aria-pressed="false">Hymns</button>
+      <button class="cl-chip" aria-pressed="true">Acoustic</button>
+      <button class="cl-chip" aria-pressed="false">Choir</button>
+      <button class="cl-chip" aria-pressed="false">Instrumental</button>
+    </div>
+  </div>
+</section>
+
+<style>.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}@media(max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}</style>
+<section id="forms">
+  <div class="wrap grid">
+    <form class="cl-card" id="form">
+      <h2>Form fields</h2>
+      <div class="two">
+        <div class="cl-field"><label class="cl-label" for="fn">First name</label><input class="cl-input" id="fn" value="Clement"></div>
+        <div class="cl-field"><label class="cl-label" for="ln">Last name</label><input class="cl-input" id="ln" value="Juney"></div>
+      </div>
+      <div class="cl-field"><label class="cl-label" for="em">Email</label><input class="cl-input" id="em" type="email" placeholder="you@example.com"><div class="cl-help">We will only use this to reply.</div></div>
+      <div class="two">
+        <div class="cl-field"><label class="cl-label" for="pw">Password</label><input class="cl-input" id="pw" type="password" value="secret12"></div>
+        <div class="cl-field"><label class="cl-label" for="num">Quantity</label><input class="cl-input" id="num" type="number" value="3" min="0"></div>
+      </div>
+      <div class="two">
+        <div class="cl-field"><label class="cl-label" for="dt">Date</label><input class="cl-input" id="dt" type="date"></div>
+        <div class="cl-field"><label class="cl-label" for="tm">Time</label><input class="cl-input" id="tm" type="time" value="09:30"></div>
+      </div>
+      <div class="cl-field"><label class="cl-label" for="sel">Project</label>
+        <select class="cl-select" id="sel"><option>Sonara</option><option>Local CRM</option><option>PR commentor</option><option>Something new</option></select></div>
+      <div class="cl-field"><label class="cl-label" for="srch">Search</label><input class="cl-input" id="srch" type="search" placeholder="Search songs, people, notes…"></div>
+      <div class="cl-field"><label class="cl-label" for="msg">Message</label><textarea class="cl-input" id="msg" placeholder="Write something kind…"></textarea></div>
+      <div class="row"><button class="cl-btn" type="submit">Submit</button><button class="cl-btn cl-btn--ghost" type="reset">Reset</button></div>
+    </form>
+    <div class="cl-card">
+      <h2>Choices</h2>
+      <fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="cl-label">Notify me by</legend>
+        <label class="cl-check"><input type="checkbox" checked> Email</label>
+        <label class="cl-check"><input type="checkbox"> Text message</label>
+        <label class="cl-check"><input type="checkbox" checked> Push notification</label>
+      </fieldset>
+      <fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="cl-label">Plan</legend>
+        <label class="cl-check"><input type="radio" name="plan" checked> Personal</label>
+        <label class="cl-check"><input type="radio" name="plan"> Team</label>
+        <label class="cl-check"><input type="radio" name="plan"> Enterprise</label>
+      </fieldset>
+      <div class="cl-field"><span class="cl-label">Toggles</span>
+        <label class="cl-check"><input type="checkbox" class="cl-toggle" checked> Auto-save</label>
+        <label class="cl-check"><input type="checkbox" class="cl-toggle"> Compact view</label>
+      </div>
+      <div class="cl-field"><label class="cl-label" for="vol">Volume: <span id="volOut">60</span>%</label><input type="range" class="cl-range" id="vol" min="0" max="100" value="60"></div>
+      <div class="two">
+        <div class="cl-field"><label class="cl-label" for="clr">Colour</label><input type="color" id="clr" value="#1f7a6d" style="width:100%;height:44px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface)"></div>
+        <div class="cl-field"><label class="cl-label" for="fl">Attachment</label><input type="file" id="fl" style="max-width:100%;font:14px var(--c-font)"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap grid">
+    <div>
+      <h2>Feedback</h2>
+      <div style="display:grid;gap:10px">
+        <div class="cl-alert">Gentle note: a default alert for neutral information.</div>
+        <div class="cl-alert cl-alert--ok"><strong>Saved.</strong> Your changes are safe.</div>
+        <div class="cl-alert cl-alert--warn"><strong>Heads up.</strong> Your session ends in 5 minutes.</div>
+      </div>
+      <div class="row" style="margin-top:16px"><span class="cl-badge">New</span><span class="cl-badge">12 songs</span><span class="cl-badge">Beta</span></div>
+    </div>
+    <div>
+      <h2>Progress</h2>
+      <label class="cl-label" for="pr1">Upload: 72%</label><progress class="cl-progress" id="pr1" value="72" max="100"></progress>
+      <label class="cl-label" for="pr2" style="margin-top:14px">Sync: <span id="prOut">0</span>%</label><progress class="cl-progress" id="pr2" value="0" max="100"></progress>
+      <div class="row" style="margin-top:18px"><span class="cl-spinner" role="status" aria-label="Loading"></span><span class="cl-muted">Loading spinner</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Navigation</h2>
+    <ol class="cl-breadcrumb"><li><a href="#forms">Home</a></li><li><a href="#forms">Projects</a></li><li>Sonara</li></ol>
+    <div class="cl-tabs" role="tablist" style="margin-top:16px" id="tabs">
+      <button class="cl-tab" role="tab" aria-selected="true" data-p="0">Overview</button>
+      <button class="cl-tab" role="tab" aria-selected="false" data-p="1">Activity</button>
+      <button class="cl-tab" role="tab" aria-selected="false" data-p="2">Settings</button>
+    </div>
+    <div class="cl-card" style="margin-top:14px" id="tabPanel"></div>
+    <div class="cl-pager" style="margin-top:16px" id="pager"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Data</h2>
+    <p class="cl-muted" style="margin-top:-8px;font-size:13px">Sample data.</p>
+    <div class="cl-card scroll" style="padding:8px">
+      <table class="cl-table">
+        <thead><tr><th>Person</th><th>Role</th><th>Status</th><th style="text-align:end">Tasks</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap grid">
+    <div>
+      <h2>Accordion</h2>
+      <div class="cl-accordion">
+        <details open><summary>Why is it called Clement?</summary><div>From the Latin clēmēns: merciful, gentle, mild and calm. The themes try to feel that way.</div></details>
+        <details><summary>Does it work with React or Blazor?</summary><div>Yes, there are adapters for React and Next.js, Blazor and Tailwind.</div></details>
+        <details><summary>Can I add my own theme?</summary><div>Use Clement.register(id, def) with light and dark colours.</div></details>
+      </div>
+    </div>
+    <div>
+      <h2>Cards</h2>
+      <div class="cl-card">
+        <div class="row" style="justify-content:space-between"><h3 style="margin:0">Weekly summary</h3><span class="cl-badge">This week</span></div>
+        <p class="cl-muted">Three projects moved forward and two songs were added to the library.</p>
+        <div class="row" style="gap:0"><span class="cl-avatar">CJ</span><span class="cl-avatar" style="margin-left:-10px">MC</span><span class="cl-avatar" style="margin-left:-10px">+3</span></div>
+        <hr class="cl-divider">
+        <div class="row"><button class="cl-btn cl-btn--soft">View report</button><a href="#forms">Edit settings</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer style="padding:30px 0 50px;border-top:1px solid var(--c-border)"><div class="wrap cl-muted">Clement.js v1.1 sample page</div></footer>
+
+<dialog class="cl-dialog" id="dlg">
+  <h3>Delete this draft?</h3>
+  <p class="cl-muted">This is a sample dialog. Nothing will actually be deleted.</p>
+  <div class="row" style="justify-content:flex-end"><button class="cl-btn cl-btn--ghost" data-close>Cancel</button><button class="cl-btn" data-close>Delete</button></div>
+</dialog>
+
+<script>
+{
+  const C = window.Clement;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  C.init({ theme: 'calm' });
+  C.picker($('picker'));
+
+  function info(s) {
+    const t = C.themes[s.theme];
+    $('dlTheme').textContent = t.name;
+    $('dlMode').textContent = s.mode[0].toUpperCase() + s.mode.slice(1) + ' (' + s.resolved + ')';
+    $('dlMeaning').textContent = t.meaning;
+  }
+  C.on('change', info); info(C.current());
+
+  let toastTimer;
+  function toast(msg) {
+    let el = document.querySelector('.cl-toast');
+    if (!el) { el = document.createElement('div'); el.className = 'cl-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+  }
+
+  $('heroToast').addEventListener('click', () => toast('Saved gently.'));
+  $('heroDlg').addEventListener('click', () => $('dlg').showModal());
+  $('dlg').addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target === $('dlg')) $('dlg').close(); });
+
+  $('loadBtn').addEventListener('click', e => {
+    const b = e.currentTarget; b.disabled = true;
+    b.innerHTML = '<span class="cl-spinner" style="width:18px;height:18px;border-width:2px;vertical-align:middle"></span> Loading';
+    setTimeout(() => { b.disabled = false; b.innerHTML = '<span>Load</span>'; toast('Loaded.'); }, 1500);
+  });
+
+  $('chips').addEventListener('click', e => { const c = e.target.closest('.cl-chip'); if (c) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); });
+
+  $('vol').addEventListener('input', e => { $('volOut').textContent = e.target.value; });
+  $('form').addEventListener('submit', e => { e.preventDefault(); toast('Form submitted (sample only).'); });
+
+  let p = 0;
+  const pt = setInterval(() => { p = (p + 4) % 104; $('pr2').value = Math.min(p, 100); $('prOut').textContent = Math.min(p, 100); }, 300);
+
+  const panels = [
+    'Overview: Sonara has 248 songs and 3 open tasks.',
+    'Activity: 5 songs added and 2 playlists shared this week.',
+    'Settings: notifications are on and auto-save is enabled.'
+  ];
+  function tab(i) {
+    document.querySelectorAll('#tabs .cl-tab').forEach(t => t.setAttribute('aria-selected', t.dataset.p == i));
+    $('tabPanel').textContent = panels[i];
+  }
+  $('tabs').addEventListener('click', e => { const t = e.target.closest('.cl-tab'); if (t) tab(+t.dataset.p); });
+  tab(0);
+
+  let page = 1;
+  function pager() {
+    $('pager').innerHTML = ['‹', 1, 2, 3, 4, 5, '›'].map(n => `<button ${n === page ? 'aria-current="page"' : ''} data-n="${n}" aria-label="${n === '‹' ? 'Previous' : n === '›' ? 'Next' : 'Page ' + n}">${n}</button>`).join('');
+  }
+  $('pager').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const n = b.dataset.n;
+    page = n === '‹' ? Math.max(1, page - 1) : n === '›' ? Math.min(5, page + 1) : +n;
+    pager();
+  });
+  pager();
+
+  const people = [
+    ['Clement Juney', 'Engineer', 'Active', 12],
+    ['Maya Chen', 'Director', 'Away', 4],
+    ['Priya Nair', 'Designer', 'Active', 9],
+    ['Sam Ortiz', 'Product', 'Offline', 2]
+  ];
+  $('rows').innerHTML = people.map(([n, r, s, t]) => `<tr>
+    <td><div class="row" style="gap:10px"><span class="cl-avatar">${esc(n.split(' ').map(w => w[0]).join(''))}</span>${esc(n)}</div></td>
+    <td>${esc(r)}</td><td><span class="cl-badge">${esc(s)}</span></td><td style="text-align:end">${t}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

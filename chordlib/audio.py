@@ -1,4 +1,5 @@
 """Audio loading and optional stem separation."""
+import glob
 import os
 import shutil
 import subprocess
@@ -8,6 +9,28 @@ import tempfile
 import numpy as np
 
 SR = 22050
+# A portable ffmpeg unpacked anywhere under <project>/tools/ is found without PATH
+# changes, e.g. tools/ffmpeg-9.1-essentials_build/.../bin/ffmpeg.exe.
+TOOLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+
+
+def find_ffmpeg():
+    """Path of the ffmpeg to use, or None.
+
+    Order: the CHORDCHART_FFMPEG environment variable (path to the program),
+    ffmpeg on PATH, then the newest ffmpeg found under the project's tools/ folder.
+    """
+    env = os.environ.get("CHORDCHART_FFMPEG")
+    if env and os.path.isfile(env):
+        return env
+    on_path = shutil.which("ffmpeg")
+    if on_path:
+        return on_path
+    names = ("ffmpeg.exe", "ffmpeg") if os.name == "nt" else ("ffmpeg",)
+    found = [f for name in names
+             for f in glob.glob(os.path.join(TOOLS_DIR, "**", name), recursive=True)
+             if os.path.isfile(f)]
+    return max(found, key=os.path.getmtime) if found else None
 
 
 class AudioDecodeError(Exception):
@@ -17,12 +40,13 @@ class AudioDecodeError(Exception):
 def load_audio(path, sr=SR):
     """Load any audio file (mp3, wav, m4a, webm, opus, flac...) as mono float32.
 
-    Uses ffmpeg when available (handles every format YouTube downloads come in),
-    otherwise falls back to librosa. Raises AudioDecodeError if neither can
+    Uses ffmpeg when available (see find_ffmpeg; handles every format YouTube
+    downloads come in), otherwise falls back to librosa. Raises AudioDecodeError if neither can
     decode the file.
     """
-    if shutil.which("ffmpeg"):
-        cmd = ["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(sr),
+    ffmpeg = find_ffmpeg()
+    if ffmpeg:
+        cmd = [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar", str(sr),
                "-f", "f32le", "-"]
         out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if out.returncode == 0 and out.stdout:

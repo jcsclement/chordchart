@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -467,7 +468,7 @@ class LoadAudioDecodeErrorTests(unittest.TestCase):
     def test_librosa_failure_raises_audio_decode_error(self):
         fake_librosa = mock.Mock()
         fake_librosa.load.side_effect = ValueError("bad data")
-        with mock.patch.object(audio.shutil, "which", return_value=None), \
+        with mock.patch.object(audio, "find_ffmpeg", return_value=None), \
                 mock.patch.dict(sys.modules, {"librosa": fake_librosa}):
             with self.assertRaises(AudioDecodeError) as ctx:
                 audio.load_audio("bad.wav")
@@ -479,13 +480,62 @@ class LoadAudioDecodeErrorTests(unittest.TestCase):
         fake_librosa.load.side_effect = EOFError()
         ffmpeg_result = mock.Mock(returncode=1, stdout=b"", stderr=b"Invalid data")
         err = io.StringIO()
-        with mock.patch.object(audio.shutil, "which", return_value="ffmpeg"), \
+        with mock.patch.object(audio, "find_ffmpeg", return_value="ffmpeg"), \
                 mock.patch.object(audio.subprocess, "run", return_value=ffmpeg_result), \
                 mock.patch.dict(sys.modules, {"librosa": fake_librosa}), \
                 contextlib.redirect_stderr(err):
             with self.assertRaises(AudioDecodeError) as ctx:
                 audio.load_audio("bad.mp3")
         self.assertIn("EOFError", str(ctx.exception))
+
+
+class FindFfmpegTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+
+    def make(self, *parts):
+        path = os.path.join(self.tmp, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "wb").close()
+        return path
+
+    def find(self, which=None, env=None):
+        environ = {k: v for k, v in os.environ.items() if k != "CHORDCHART_FFMPEG"}
+        if env:
+            environ["CHORDCHART_FFMPEG"] = env
+        with mock.patch.object(audio, "TOOLS_DIR", self.tmp), \
+                mock.patch.object(audio.shutil, "which", return_value=which), \
+                mock.patch.dict(os.environ, environ, clear=True):
+            return audio.find_ffmpeg()
+
+    def test_unpacked_build_under_tools_is_found(self):
+        path = self.make("ffmpeg-9.1-essentials_build", "ffmpeg-9.1-essentials_build", "bin", self.exe)
+        self.assertEqual(self.find(), path)
+
+    def test_path_wins_over_tools(self):
+        self.make("build", "bin", self.exe)
+        self.assertEqual(self.find(which="C:/ffmpeg/bin/ffmpeg.exe"), "C:/ffmpeg/bin/ffmpeg.exe")
+
+    def test_environment_variable_wins(self):
+        self.make("build", "bin", self.exe)
+        chosen = self.make("elsewhere", self.exe)
+        self.assertEqual(self.find(which="C:/ffmpeg/bin/ffmpeg.exe", env=chosen), chosen)
+
+    def test_missing_environment_path_is_ignored(self):
+        self.assertIsNone(self.find(env=os.path.join(self.tmp, "nope", self.exe)))
+
+    def test_none_when_nowhere(self):
+        self.assertIsNone(self.find())
+
+    def test_load_audio_runs_the_found_ffmpeg(self):
+        result = mock.Mock(returncode=0, stdout=b"\x00" * 8, stderr=b"")
+        with mock.patch.object(audio, "find_ffmpeg", return_value="X:/tools/ffmpeg.exe"), \
+                mock.patch.object(audio.subprocess, "run", return_value=result) as run:
+            y, sr = audio.load_audio("song.m4a")
+        self.assertEqual(run.call_args[0][0][0], "X:/tools/ffmpeg.exe")
+        self.assertEqual((len(y), sr), (2, audio.SR))
 
 
 if __name__ == "__main__":

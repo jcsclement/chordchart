@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clement theme library</title>
+<meta name="claude:search" content="A small HTML and JavaScript theme library named after the meaning of the name Clement: merciful, gentle, mild and calm. The page previews five themes (Mercy, Mild, Clementine, Fair Weather, Calm) in light and dark, with live buttons, inputs, badges and alerts, plus the API and copy-ready install code. Like a design token kit or CSS theme switcher.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.55 "Nunito",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Fraunces",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--c-primary);color:var(--c-on-primary);padding:56px 0 64px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(44px,7vw,76px)}
+.hero p{font-size:18px;max-width:34em;opacity:.95}
+.def{font-size:15px;margin:18px 0 0;opacity:.9}
+.def b{font-family:"Fraunces",serif;font-size:20px}
+.picker{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.sw{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 8px;border-radius:999px;border:2px solid transparent;background:rgba(255,255,255,.16);color:inherit;font:700 15px "Nunito",sans-serif;cursor:pointer}
+.sw[aria-pressed=true]{background:var(--c-on-primary);color:var(--c-primary)}
+.sw:focus-visible{outline:3px solid var(--c-accent);outline-offset:2px}
+.dot{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.7)}
+.modes{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.modes button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:transparent;color:inherit;font:600 14px "Nunito";cursor:pointer}
+.modes button[aria-pressed=true]{background:rgba(255,255,255,.22)}
+.stage{background:var(--c-bg);color:var(--c-ink);border-radius:28px;padding:22px;box-shadow:0 30px 60px -30px rgba(0,0,0,.5);display:grid;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stage h3{font-size:24px}
+.meaning{font-style:italic}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Clement</h1>
+      <p class="def"><b>clēmēns</b> (Latin) — merciful, gentle, mild, calm</p>
+      <p>A theme library that behaves like its name: soft colours, rounded edges, slow easing, and contrast that is clear without being harsh. Five themes, each with a light and a dark face, in one small file.</p>
+      <div class="picker" id="picker"></div>
+      <div class="modes" id="modes">
+        <button data-m="auto">Auto</button><button data-m="light">Light</button><button data-m="dark">Dark</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="row"><span class="cl-badge" id="stName">Clementine</span><span class="cl-muted" id="stMode"></span></div>
+      <h3>Welcome back, Clement</h3>
+      <p class="cl-muted meaning" id="stMeaning"></p>
+      <div class="cl-card">
+        <label for="demoIn" style="font-weight:700;display:block;margin-bottom:6px">Project name</label>
+        <input class="cl-input" id="demoIn" placeholder="e.g. Sonara">
+        <div class="row" style="margin-top:14px">
+          <button class="cl-btn">Save</button>
+          <button class="cl-btn cl-btn--soft">Preview</button>
+          <button class="cl-btn cl-btn--ghost">Cancel</button>
+        </div>
+      </div>
+      <div class="cl-alert">Gentle reminder: your changes are kept as you type.</div>
+      <label class="row"><input type="checkbox" class="cl-toggle" checked> Notifications</label>
+    </div>
+  </div>
+</header>
+
+<style>
+.band{padding:56px 0}
+.band h2{font-size:clamp(30px,4vw,42px);margin-bottom:8px}
+.lead{max-width:44em;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}
+.tile{border-radius:22px;padding:18px;display:grid;gap:12px;border:1px solid var(--c-border)}
+.tile h3{font-size:22px}
+.chips{display:flex;gap:6px}
+.chips i{flex:1;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.06)}
+.tile p{margin:0;font-size:15px}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h2>Five ways to be gentle</h2>
+    <p class="lead cl-muted">Each theme reads one side of the name. Every tile below is themed on its own with <code>Clement.use(id, {target})</code>, so you can see them all side by side. Tap one to make it the page theme.</p>
+    <div class="grid" id="tiles"></div>
+  </div>
+</section>
+
+<style>
+.api{background:var(--c-surface);border-block:1px solid var(--c-border)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.code{position:relative;background:var(--c-soft);border-radius:16px;padding:18px;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:0}
+.copy{position:absolute;top:10px;right:10px;min-height:36px!important;font-size:14px!important;padding:0 14px!important}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td{padding:10px 8px;border-bottom:1px solid var(--c-border);vertical-align:top}
+td:first-child{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;color:var(--c-primary);white-space:nowrap}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}td:first-child{white-space:normal}}
+</style>
+<section class="band api">
+  <div class="wrap">
+    <h2>Use it in any project</h2>
+    <p class="lead cl-muted">Drop in one script, start it, and use the <code>cl-</code> classes or the <code>--c-*</code> variables in your own CSS.</p>
+    <div class="cols">
+      <div style="display:grid;gap:16px">
+        <pre class="code" id="c1"><button class="cl-btn cl-btn--soft copy" data-copy="c1">Copy</button>&lt;script src="clement.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  Clement.init({ theme: 'calm' });
+&lt;/script&gt;
+
+&lt;button class="cl-btn"&gt;Save&lt;/button&gt;
+&lt;div class="cl-card"&gt;…&lt;/div&gt;</pre>
+        <pre class="code" id="c2"><button class="cl-btn cl-btn--soft copy" data-copy="c2">Copy</button>/* your own CSS, theme-aware */
+.sidebar {
+  background: var(--c-surface);
+  color: var(--c-ink);
+  border-radius: var(--c-radius-box);
+}</pre>
+      </div>
+      <table>
+        <tbody id="apiRows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<style>
+.tokens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.tok{border-radius:14px;overflow:hidden;border:1px solid var(--c-border);background:var(--c-surface)}
+.tok i{display:block;height:56px}
+.tok div{padding:8px 10px;font-size:13px}
+.tok b{display:block;font:14px ui-monospace,Menlo,monospace}
+footer{padding:28px 0 40px;font-size:14px}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h2>Tokens for the current theme</h2>
+    <p class="lead cl-muted">These values switch with the theme and with light or dark mode. <code>Clement.toCSS('<span id="tokName">clementine</span>')</code> exports them as plain CSS.</p>
+    <div class="tokens" id="tokens"></div>
+    <pre class="code" id="c3" style="margin-top:20px;max-height:280px"><button class="cl-btn cl-btn--soft copy" data-copy="c3">Copy</button><span id="cssOut"></span></pre>
+  </div>
+</section>
+<footer><div class="wrap cl-muted">Clement.js v1.1.0 · MIT · <a href="sample.html">sample page</a> · made for Clement Selvaraj Juney</div></footer>
+
+<script src="clement.js"></script>
+<script>
+{
+  const C = window.Clement;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ids = Object.keys(C.themes);
+  const picker = document.getElementById('picker');
+  const tiles = document.getElementById('tiles');
+
+  picker.innerHTML = ids.map(id => {
+    const t = C.themes[id];
+    return `<button class="sw" data-id="${id}"><span class="dot" style="background:linear-gradient(135deg,${t.light.primary} 50%,${t.light.accent} 50%)"></span>${esc(t.name)}</button>`;
+  }).join('');
+
+  tiles.innerHTML = ids.map(id => {
+    const t = C.themes[id];
+    return `<div class="tile" data-tile="${id}">
+      <h3>${esc(t.name)}</h3>
+      <div class="chips">${['primary','accent','soft','ink'].map(k => `<i style="background:var(--c-${k})"></i>`).join('')}</div>
+      <p class="cl-muted">${esc(t.meaning)}</p>
+      <div class="row"><button class="cl-btn" data-id="${id}">Use ${esc(t.name)}</button><span class="cl-badge">r ${esc(t.radius)}</span></div>
+    </div>`;
+  }).join('');
+
+  const api = [
+    ['init({theme, mode})','Start the library. Restores the viewer’s last choice and follows OS / host dark mode.'],
+    ['use(id, {target, mode})','Apply a theme to the page, or only to one element with target.'],
+    ['mode("auto"|"light"|"dark")','Set the light or dark face. Call with no argument to read it.'],
+    ['cycle()','Move to the next theme.'],
+    ['list()','Theme ids, names and meanings.'],
+    ['register(id, def)','Add your own theme: name, meaning, radius, font, light{}, dark{}.'],
+    ['tokens(id, mode)','The CSS variables for a theme as an object.'],
+    ['toCSS(id, selector)','The theme as a plain CSS string, light plus dark media query.'],
+    ['on("change", fn)','Listen for theme or mode changes. Returns an unsubscribe function.']
+  ];
+  document.getElementById('apiRows').innerHTML = api.map(([a,b]) => `<tr><td>Clement.${esc(a)}</td><td>${esc(b)}</td></tr>`).join('');
+
+  const keys = ['bg','surface','ink','muted','primary','on-primary','accent','border','soft'];
+
+  function render(s) {
+    const t = C.themes[s.theme];
+    picker.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === s.theme));
+    document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === s.mode));
+    document.getElementById('stName').textContent = t.name;
+    document.getElementById('stMode').textContent = s.resolved === 'dark' ? 'Dark face' : 'Light face';
+    document.getElementById('stMeaning').textContent = t.meaning;
+    document.getElementById('tokName').textContent = s.theme;
+    const v = C.tokens(s.theme);
+    document.getElementById('tokens').innerHTML = keys.map(k => `<div class="tok"><i style="background:${esc(v['--c-'+k])}"></i><div><b>--c-${k}</b>${esc(v['--c-'+k])}</div></div>`).join('');
+    document.getElementById('cssOut').textContent = C.toCSS(s.theme);
+    document.querySelectorAll('[data-tile]').forEach(el => C.use(el.dataset.tile, { target: el }));
+  }
+
+  C.on('change', render);
+  C.init({ theme: 'calm' });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-id]');
+    if (b) C.use(b.dataset.id);
+    const m = e.target.closest('[data-m]');
+    if (m) C.mode(m.dataset.m);
+    const cp = e.target.closest('[data-copy]');
+    if (cp) {
+      const pre = document.getElementById(cp.dataset.copy);
+      const txt = [...pre.childNodes].filter(n => n !== cp).map(n => n.textContent).join('').trim();
+      navigator.clipboard.writeText(txt).then(() => { cp.textContent = 'Copied'; setTimeout(() => cp.textContent = 'Copy', 1400); }).catch(() => { cp.textContent = 'Select & copy'; });
+    }
+  });
+}
+</script>
+</body>
+</html>
