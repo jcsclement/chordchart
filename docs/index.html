@@ -12,7 +12,8 @@
 <script>Clement.init({theme: "calm"});</script>
 <script>
 // ---- Fill these in once the app is hosted (see README, "GitHub Pages front page") ----
-// APP_URL: the hosted web page, e.g. "https://<you>-chordchart.hf.space"
+// APP_URL: the hosted web page, e.g. "https://chordchart-123456789.us-central1.run.app"
+//          (deploy-cloudrun.ps1 prints it)
 // REPO_URL: the GitHub repo, e.g. "https://github.com/<you>/chordchart"
 const APP_URL = "";
 const REPO_URL = "https://github.com/jcsclement/chordchart";
@@ -119,8 +120,8 @@ It follows the theme picker above, and prints in black on white.</p>
 
 <section id="try">
 <h2>Try it here</h2>
-<p class="sub" id="trySub">The hosted app runs on a free server that sleeps when nobody is using it, so the
-first chart after a quiet spell can take a minute to start. It makes one chart at a time.</p>
+<p class="sub" id="trySub">The hosted app starts only when someone uses it, so after a quiet spell it can
+take a few seconds to wake up. Each server makes one chart at a time.</p>
 <button id="tryBtn" class="cl-btn" type="button">Load the app on this page</button>
 <iframe id="tryFrame" title="chordchart app" allow="clipboard-write"></iframe>
 </section>

@@ -1,4 +1,4 @@
-# chordchart web page as a hosted service (Hugging Face Spaces, Render, Fly.io, any Docker host).
+# chordchart web page as a hosted service (Google Cloud Run via deploy-cloudrun.ps1, or any Docker host).
 #   docker build -t chordchart .
 #   docker run --rm -p 7860:7860 chordchart      then open http://127.0.0.1:7860/
 # Runs python -m chordlib.web --public (see "Hosting the web page" in README.md).
@@ -14,7 +14,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
  && pip install --no-cache-dir -r /tmp/requirements.txt
 
-# Run as an ordinary user (uid 1000, as Hugging Face Spaces expects).
+# Run as an ordinary user, not root (uid 1000 also suits Hugging Face Spaces).
 RUN useradd --create-home --uid 1000 app
 WORKDIR /home/app/chordchart
 COPY --chown=app:app chordchart.py ./

@@ -1,0 +1,18 @@
+# Files gcloud run deploy --source uploads to Cloud Build: only what the Dockerfile needs.
+#!include:.gitignore
+.git
+.gitignore
+.gcloudignore
+.claude/
+.ralph/
+.venv/
+tools/
+examples/
+tests/
+docs/
+clement-theme-1.1.0/
+*.md
+*.ps1
+*.bat
+*.sh
+requirements-separation.txt

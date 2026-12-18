@@ -226,35 +226,54 @@ docker run --rm -p 7860:7860 chordchart
 Then open <http://127.0.0.1:7860/>. Set `-e MAX_MB=30` or `-e MAX_JOBS=2` on
 `docker run` (or as variables on the host) to change the limits.
 
-### Free hosting on Hugging Face Spaces
+### Hosting on Google Cloud Run
 
-[Hugging Face Spaces](https://huggingface.co/spaces) runs Docker apps for free on a
-2-CPU, 16 GB machine, which is enough for the BTC model.
+[Cloud Run](https://cloud.google.com/run) builds the `Dockerfile` in Google Cloud and runs
+it only while someone is using it, so an idle page costs nothing. Its monthly free
+allowance covers light use. Docker isn't needed on your computer.
 
-1. Create a Hugging Face account, then **New Space**: pick **Docker** → **Blank**,
-   hardware **CPU basic (free)**.
-2. Clone the Space's git repo, and copy `Dockerfile`, `requirements.txt`,
-   `chordchart.py` and `chordlib/` into it.
-3. Put this at the top of the Space's `README.md`. It tells Spaces to build the
-   Dockerfile and which port the page uses:
+One-time setup:
 
-   ```yaml
-   ---
-   title: chordchart
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
+1. Sign in at <https://console.cloud.google.com/> with a Google account, create a
+   project (for example `chordchart`), and note its **project ID**.
+2. Turn on billing for the project (**Billing** in the console menu). Cloud Run needs a
+   billing account even when you stay within the free allowance. It's a good idea to add
+   a small budget alert under **Billing → Budgets & alerts**.
+3. Install the Google Cloud CLI (`gcloud`), for example with
+   `winget install Google.CloudSDK`, then open a new terminal and sign in with
+   `gcloud auth login`.
 
-4. The model weights (`chordlib/models/*.pt`, about 12 MB each) are over the Hub's
-   10 MB limit for plain git files, so track them with Git LFS before committing:
-   `git lfs install` then `git lfs track "*.pt"`.
-5. Commit and push. The Space builds the image (a few minutes) and the page appears at
-   `https://huggingface.co/spaces/<you>/chordchart`.
+Deploy, and redeploy after every change, from the project folder:
 
-A free Space sleeps after a couple of days without visitors and wakes on the next visit,
-which takes a minute. Charts take longer than on a fast computer, and only one is made at
-a time, so a busy Space will ask some visitors to try again.
+```powershell
+.\deploy-cloudrun.ps1 -Project <your-project-id>
+```
+
+The first deploy takes about 10 minutes while Cloud Build installs PyTorch. It ends by
+printing the app's address, which looks like `https://chordchart-<numbers>.<region>.run.app`.
+`.gcloudignore` keeps the upload to what the image needs.
+
+The script sets these Cloud Run limits:
+
+| Setting | Value | Why |
+|---|---|---|
+| Memory / CPU | 2 GiB / 2 CPUs | PyTorch and the BTC model need about 2 GB |
+| `MAX_MB` | 30 | Cloud Run refuses requests over 32 MiB |
+| Timeout | 600 s | A long song can take a few minutes on a cold start |
+| Instances | 0 to 2 | Nothing runs while idle; at most two run at once, which caps the bill |
+| Concurrency / `MAX_JOBS` | 4 / 1 | Each instance makes one chart at a time; a second upload is told to try again |
+
+The first visit after a quiet spell waits a few seconds while an instance starts. You
+pay only for time spent serving requests, and past the free allowance only for what you
+use. Cloud Build also stores the image in Artifact Registry, which can cost a few cents a
+month once it passes the free storage.
+
+### Other hosts
+
+Any service that runs a Dockerfile works the same way: Hugging Face Spaces (Docker
+Spaces need its PRO plan since mid-2026), Render, Railway or Fly.io. They set `$PORT`
+themselves. Give the service at least 2 GB of memory for PyTorch; free plans with
+512 MB are too small.
 
 ### GitHub Pages front page
 
@@ -262,22 +281,17 @@ a time, so a busy Space will ask some visitors to try again.
 (`docs/sample-leadsheet.html`, made from the synthetic `examples/test_song.mp3`), how
 it works, and how to run it yourself. GitHub Pages can't run chordchart itself, so the
 page links to the hosted app. It can also load the app inside the page when a visitor
-asks, so plain visits don't wake a sleeping Space.
+asks, so plain visits don't start a server.
 
-1. Near the top of `docs/index.html`, set `APP_URL` to the hosted app (for a Space, its
-   direct address, `https://<you>-chordchart.hf.space`) and `REPO_URL` to the GitHub
-   repo. Left empty, the page says the hosted version is coming soon and hides the
-   **Try it here** section.
+1. Near the top of `docs/index.html`, set `APP_URL` to the hosted app (the address
+   `deploy-cloudrun.ps1` prints) and `REPO_URL` to the GitHub repo. Left empty, the
+   page says the hosted version is coming soon and hides the **Try it here** section.
 2. Push the repo to GitHub. On GitHub, open **Settings → Pages**, set **Source** to
    **Deploy from a branch**, then pick `main` and `/docs`, and save.
 3. A minute later the page is at `https://<you>.github.io/chordchart/`.
 
 To preview it locally: `python -m http.server 8090 --directory docs`, then open
 <http://127.0.0.1:8090/>.
-
-Other hosts that run a Dockerfile work the same way: Render, Fly.io, Railway or Google
-Cloud Run. They set `$PORT` themselves. Give the service at least 2 GB of memory for
-PyTorch. Free plans with 512 MB are too small.
 
 ## Stem separation (optional)
 
