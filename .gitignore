@@ -4,3 +4,7 @@ __pycache__/
 
 # local tools such as a portable ffmpeg (large binaries)
 tools/
+
+# real recordings kept for local testing only (not published)
+examples/4662ab39c6e51682e6d33da9a3a9056c.mp3
+examples/7683029202cd0b7ffb123a3c6a1b3c5e.mp3

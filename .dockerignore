@@ -1,0 +1,11 @@
+.git
+.venv
+.ralph
+**/__pycache__
+*.part
+tools
+examples
+tests
+clement-theme-1.1.0
+*.md
+!README.md

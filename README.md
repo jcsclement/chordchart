@@ -174,8 +174,12 @@ Server options:
 
 | Option | Values (default) | What it does |
 |---|---|---|
-| `--port` | port number (`8000`) | Port on 127.0.0.1, e.g. `--port 8080` if 8000 is taken |
+| `--port` | port number (`$PORT` if set, else `8000`) | Port to listen on, e.g. `--port 8080` if 8000 is taken |
 | `--engine` | `btc` or `simple` (`btc`) | The engine preselected on the page, e.g. `simple` without PyTorch |
+| `--host` | address (`127.0.0.1`) | Address to listen on; anything else needs `--public` |
+| `--public` | on/off (off) | For [hosting the page](#hosting-the-web-page-online) on the internet |
+| `--max-mb` | MB (`100`) | Largest upload accepted |
+| `--max-jobs` | number (`1`) | With `--public`: charts made at once; more uploads get "busy, try again" |
 
 For scripts: `POST /chart` takes the audio file as the raw request body, its name in an
 `X-File-Name` header (URL-encoded), and the settings as query parameters named like the
@@ -184,11 +188,96 @@ take `1` or `0`). It answers with the lead sheet HTML, or with JSON
 (`{"sheet", "files": [{"name", "text"}], "notes"}`) when you add `format=bundle`. An
 invalid setting gets a 400 with the same message as the CLI.
 
-The server listens on 127.0.0.1 only, so other computers can't reach it, and it uses
+By default the server listens on 127.0.0.1 only, so other computers can't reach it, and it uses
 only the Python standard library on top of the normal setup; the page and its theme
 load nothing from the internet. Files up to 100 MB are accepted. Each upload is saved
 to a temporary file for the analysis and deleted right after. It handles one upload at
 a time. Press Ctrl+C in the terminal to stop the server.
+
+## Hosting the web page online
+
+To let other people use chordchart from a link, run the web page on a hosting service.
+The repo has a `Dockerfile` for that. It installs ffmpeg and CPU-only PyTorch, includes
+the bundled model weights, and starts:
+
+```bash
+python -m chordlib.web --public --host 0.0.0.0 --port $PORT --max-mb 50 --max-jobs 1
+```
+
+`--public` makes the page safe to put on the internet:
+
+- The **Remove vocals and drums** and **Save the separated stems** settings are removed
+  from the page, and the server rejects them. Stems would be written to the server's
+  disk, and Demucs is too slow and heavy for a shared server.
+- Only `--max-jobs` charts are made at once. Other uploads get a "server is busy" message
+  (HTTP 503) instead of piling up.
+- Idle or stalled connections are dropped after 60 seconds.
+- The page tells visitors that their file is uploaded, analysed and deleted right after.
+
+Without `--public` the server refuses any address but 127.0.0.1.
+
+Try the image on your own computer first (needs [Docker](https://www.docker.com/)):
+
+```bash
+docker build -t chordchart .
+docker run --rm -p 7860:7860 chordchart
+```
+
+Then open <http://127.0.0.1:7860/>. Set `-e MAX_MB=30` or `-e MAX_JOBS=2` on
+`docker run` (or as variables on the host) to change the limits.
+
+### Free hosting on Hugging Face Spaces
+
+[Hugging Face Spaces](https://huggingface.co/spaces) runs Docker apps for free on a
+2-CPU, 16 GB machine, which is enough for the BTC model.
+
+1. Create a Hugging Face account, then **New Space**: pick **Docker** → **Blank**,
+   hardware **CPU basic (free)**.
+2. Clone the Space's git repo, and copy `Dockerfile`, `requirements.txt`,
+   `chordchart.py` and `chordlib/` into it.
+3. Put this at the top of the Space's `README.md`. It tells Spaces to build the
+   Dockerfile and which port the page uses:
+
+   ```yaml
+   ---
+   title: chordchart
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+
+4. The model weights (`chordlib/models/*.pt`, about 12 MB each) are over the Hub's
+   10 MB limit for plain git files, so track them with Git LFS before committing:
+   `git lfs install` then `git lfs track "*.pt"`.
+5. Commit and push. The Space builds the image (a few minutes) and the page appears at
+   `https://huggingface.co/spaces/<you>/chordchart`.
+
+A free Space sleeps after a couple of days without visitors and wakes on the next visit,
+which takes a minute. Charts take longer than on a fast computer, and only one is made at
+a time, so a busy Space will ask some visitors to try again.
+
+### GitHub Pages front page
+
+`docs/` holds a static front page for chordchart: what it does, an example lead sheet
+(`docs/sample-leadsheet.html`, made from the synthetic `examples/test_song.mp3`), how
+it works, and how to run it yourself. GitHub Pages can't run chordchart itself, so the
+page links to the hosted app. It can also load the app inside the page when a visitor
+asks, so plain visits don't wake a sleeping Space.
+
+1. Near the top of `docs/index.html`, set `APP_URL` to the hosted app (for a Space, its
+   direct address, `https://<you>-chordchart.hf.space`) and `REPO_URL` to the GitHub
+   repo. Left empty, the page says the hosted version is coming soon and hides the
+   **Try it here** section.
+2. Push the repo to GitHub. On GitHub, open **Settings → Pages**, set **Source** to
+   **Deploy from a branch**, then pick `main` and `/docs`, and save.
+3. A minute later the page is at `https://<you>.github.io/chordchart/`.
+
+To preview it locally: `python -m http.server 8090 --directory docs`, then open
+<http://127.0.0.1:8090/>.
+
+Other hosts that run a Dockerfile work the same way: Render, Fly.io, Railway or Google
+Cloud Run. They set `$PORT` themselves. Give the service at least 2 GB of memory for
+PyTorch. Free plans with 512 MB are too small.
 
 ## Stem separation (optional)
 

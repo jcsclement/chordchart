@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test song (synthetic) - lead sheet</title>
+<style>
+body { font-family: var(--c-font, Georgia, "Times New Roman", serif); color: var(--c-ink, #111);
+       background: var(--c-bg, #fff); margin: 2em auto; max-width: 52em; padding: 0 1em; }
+h1 { text-align: center; margin: 0 0 0.3em; font-size: 2em; }
+.meta { text-align: center; margin: 0 0 0.6em; color: var(--c-muted, #111); }
+.meta span { margin: 0 0.9em; white-space: nowrap; }
+.meta b { color: var(--c-ink, #111); }
+.used { text-align: center; margin: 0 0 1.6em; color: var(--c-muted, #111); }
+.used b { display: inline-block; margin: 0.15em 0.2em; padding: 0.05em 0.6em; color: var(--c-primary, #111);
+          background: var(--c-soft, transparent); border-radius: 999px; }
+.sheet { background: var(--c-surface, #fff); border: 1px solid var(--c-border, transparent);
+         border-radius: var(--c-radius-box, 0); padding: 1em 1em 0.2em; }
+.row { display: flex; margin: 0 0 1em; }
+.bar { flex: 0 0 25%; min-width: 0; box-sizing: border-box; min-height: 4.2em; padding: 0.2em 0.5em 0.4em;
+       border-left: 1px solid var(--c-ink, #111); position: relative; }
+.bar:last-child { border-right: 1px solid var(--c-ink, #111); }
+.bar.final { border-right: 6px double var(--c-ink, #111); }
+.num { font-size: 0.7em; color: var(--c-muted, #777); }
+.chords { font-weight: bold; font-size: 1.25em; margin: 0.1em 0 0.2em; color: var(--c-primary, #111); }
+.chords b + b { margin-left: 0.8em; }
+.nashville { font-size: 0.85em; color: var(--c-accent, #555); font-weight: bold; }
+.row { align-items: stretch; }
+.repeat { align-self: center; margin-left: 0.6em; font-weight: bold; color: var(--c-accent, #111); }
+.slashes { color: var(--c-muted, #aaa); opacity: 0.7; letter-spacing: 0.6em; font-family: "Courier New", monospace; }
+.note { margin-top: 2em; font-size: 0.85em; color: var(--c-muted, #555); font-style: italic; text-align: center; }
+@media print { body { background: #fff; color: #111; } .sheet { border: 0; padding: 0; } }
+.bar { flex-basis: 25.0000%; }
+</style>
+</head>
+<body>
+<h1>Test song (synthetic)</h1>
+<p class="meta"><span>Key: <b>G</b></span><span>Tempo: <b>~96 BPM</b></span><span>Time: <b>4/4</b></span><span>Length: <b>0:42.0</b></span></p>
+<p class="used">Chords used: <b>D</b><b>C</b><b>G</b><b>Em</b><b>Am7</b></p>
+<div class="sheet">
+<div class="row">
+<div class="bar"><div class="num">1</div><div class="chords"><b>G</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">2</div><div class="chords"><b>D</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">3</div><div class="chords"><b>Em</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">4</div><div class="chords"><b>C</b></div><div class="slashes">/ / / /</div></div>
+</div>
+<div class="row">
+<div class="bar"><div class="num">5</div><div class="chords"><b>G</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">6</div><div class="chords"><b>D</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">7</div><div class="chords"><b>Em</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">8</div><div class="chords"><b>C</b></div><div class="slashes">/ / / /</div></div>
+</div>
+<div class="row">
+<div class="bar"><div class="num">9</div><div class="chords"><b>C</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">10</div><div class="chords"><b>G</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">11</div><div class="chords"><b>D</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">12</div><div class="chords"><b>D</b></div><div class="slashes">/ / / /</div></div>
+</div>
+<div class="row">
+<div class="bar"><div class="num">13</div><div class="chords"><b>Am7</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">14</div><div class="chords"><b>C</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar"><div class="num">15</div><div class="chords"><b>D</b></div><div class="slashes">/ / / /</div></div>
+<div class="bar final"><div class="num">16</div><div class="chords"><b>G</b></div><div class="slashes">/ / / /</div></div>
+</div>
+</div>
+<p class="note">Auto-transcribed by chordchart (BTC transformer (170-chord vocabulary)): always check by ear before teaching from it.</p>
+</body>
+</html>

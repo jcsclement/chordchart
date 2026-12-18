@@ -37,14 +37,15 @@ class FakeSocket:
         pass
 
 
-def request(method, path, body=b"", headers=None):
+def request(method, path, body=b"", headers=None, server=None):
     """Run one request through ChartHandler; returns (status, headers dict, body bytes)."""
     lines = ["%s %s HTTP/1.1" % (method, path), "Host: 127.0.0.1"]
     for k, v in (headers or {}).items():
         lines.append("%s: %s" % (k, v))
     raw = ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + body
     sock = FakeSocket(raw)
-    server = types.SimpleNamespace(analysis_args=web.default_analysis_args("simple"))
+    if server is None:
+        server = types.SimpleNamespace(analysis_args=web.default_analysis_args("simple"))
     with contextlib.redirect_stderr(io.StringIO()):
         web.ChartHandler(sock, ("127.0.0.1", 50000), server)
     head, _, payload = bytes(sock.sent).partition(b"\r\n\r\n")
@@ -57,12 +58,20 @@ def request(method, path, body=b"", headers=None):
     return status, hdrs, payload
 
 
-def upload(body, name="My Song.mp3", query="", **extra_headers):
+def upload(body, name="My Song.mp3", query="", server=None, **extra_headers):
     headers = {"Content-Length": str(len(body)),
                "Content-Type": "application/octet-stream",
                "X-File-Name": urllib.parse.quote(name)}
     headers.update(extra_headers)
-    return request("POST", "/chart" + ("?" + query if query else ""), body, headers)
+    return request("POST", "/chart" + ("?" + query if query else ""), body, headers, server)
+
+
+def public_server(max_bytes=web.MAX_UPLOAD_BYTES, max_jobs=1):
+    """A stand-in for make_server(..., public=True) without opening a socket."""
+    return types.SimpleNamespace(
+        analysis_args=web.default_analysis_args("simple"), public=True,
+        max_upload_bytes=max_bytes, jobs=web.threading.BoundedSemaphore(max_jobs),
+        request_timeout=web.PUBLIC_TIMEOUT)
 
 
 class PageTests(unittest.TestCase):
@@ -383,6 +392,134 @@ class HelperTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(5)
+
+
+class PublicModeTests(unittest.TestCase):
+    """--public: the settings for hosting the page on the internet."""
+
+    def test_public_page_hides_server_side_settings_and_says_where_files_go(self):
+        status, _, body = request("GET", "/", server=public_server(max_bytes=50 * 1024 * 1024))
+        page = body.decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertNotIn('name="separate"', page)
+        self.assertNotIn('name="keep_stems"', page)
+        self.assertIn('name="capo"', page)
+        self.assertIn(web.WHERE_PUBLIC, page)
+        self.assertNotIn("on this computer", page)
+        self.assertIn("up to 50 MB", page)
+        self.assertIn("const MAX_BYTES = %d;" % (50 * 1024 * 1024), page)
+
+    def test_local_page_is_unchanged(self):
+        page = request("GET", "/")[2].decode("utf-8")
+        self.assertIn('name="separate"', page)
+        self.assertIn('name="keep_stems"', page)
+        self.assertIn(web.WHERE_LOCAL, page)
+        self.assertIn("up to 100 MB", page)
+
+    def test_public_rejects_hidden_settings_without_analysing(self):
+        for query in ("separate=1", "keep_stems=/tmp/x", "keep-stems=x"):
+            with mock.patch.object(web, "analyze") as analyze:
+                status, _, body = upload(b"data", query=query, server=public_server())
+            self.assertEqual(status, 400, query)
+            self.assertIn("unknown setting", body.decode("utf-8"))
+            analyze.assert_not_called()
+        with self.assertRaises(web.OptionError):
+            web.parse_settings("separate=1", public=True)
+        self.assertTrue(web.parse_settings("separate=1").separate)
+
+    def test_public_analysis_never_separates_or_keeps_stems(self):
+        seen = {}
+
+        def fake_analyze(path, args):
+            seen["args"] = args
+            return make_result()
+
+        with mock.patch.object(web, "analyze", side_effect=fake_analyze):
+            status, _, _ = upload(b"data", query="capo=2", server=public_server())
+        self.assertEqual(status, 200)
+        self.assertFalse(seen["args"].separate)
+        self.assertIsNone(seen["args"].keep_stems)
+        self.assertEqual(seen["args"].capo, 2)
+
+    def test_upload_limit_follows_the_server(self):
+        limit = int(1.5 * 1024 * 1024)
+        server = public_server(max_bytes=limit)
+        with mock.patch.object(web, "analyze") as analyze:
+            status, _, body = request("POST", "/chart", b"",
+                                      {"Content-Length": str(limit + 1)}, server)
+        self.assertEqual(status, 413)
+        self.assertIn("over 1.5 MB", body.decode("utf-8"))
+        analyze.assert_not_called()
+
+    def test_busy_server_answers_503_and_frees_the_slot_afterwards(self):
+        server = public_server(max_jobs=1)
+        server.jobs.acquire()  # another upload is being analysed
+        with mock.patch.object(web, "analyze") as analyze:
+            status, hdrs, body = upload(b"data", server=server)
+        self.assertEqual(status, 503)
+        self.assertEqual(hdrs.get("retry-after"), "30")
+        self.assertIn("busy", body.decode("utf-8"))
+        analyze.assert_not_called()
+        server.jobs.release()
+        with mock.patch.object(web, "analyze", side_effect=AudioDecodeError("bad")):
+            self.assertEqual(upload(b"data", server=server)[0], 500)
+        # the failed analysis gave its slot back
+        self.assertTrue(server.jobs.acquire(blocking=False))
+
+    def test_make_server_needs_public_for_other_hosts(self):
+        with self.assertRaises(ValueError):
+            web.make_server(port=0, engine="simple", host="0.0.0.0")
+        server = web.make_server(port=0, engine="simple", public=True, max_bytes=1024)
+        try:
+            self.assertTrue(server.public)
+            self.assertEqual(server.max_upload_bytes, 1024)
+            self.assertEqual(server.request_timeout, web.PUBLIC_TIMEOUT)
+            self.assertIsNotNone(server.jobs)
+        finally:
+            server.server_close()
+        local = web.make_server(port=0, engine="simple")
+        try:
+            self.assertFalse(local.public)
+            self.assertIsNone(local.jobs)
+            self.assertIsNone(local.request_timeout)
+        finally:
+            local.server_close()
+
+    def test_refused_upload_still_gets_its_message_over_a_real_socket(self):
+        # The server reads and drops the body before answering, so the client
+        # sees the 400 text instead of a connection reset.
+        import http.client
+        import threading
+        server = web.make_server(port=0, engine="simple", public=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+            with contextlib.redirect_stderr(io.StringIO()):
+                conn.request("POST", "/chart?separate=1", body=b"\x00" * (3 * 1024 * 1024),
+                             headers={"Content-Type": "application/octet-stream"})
+                response = conn.getresponse()
+                text = response.read().decode("utf-8")
+            conn.close()
+            self.assertEqual(response.status, 400)
+            self.assertIn("unknown setting: separate", text)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
+
+    def test_main_refuses_other_hosts_without_public(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            web.main(["--host", "0.0.0.0", "--port", "0"])
+        self.assertIn("--public", err.getvalue())
+
+    def test_port_comes_from_the_environment(self):
+        with mock.patch.dict(os.environ, {"PORT": "7860"}):
+            self.assertEqual(web._default_port(), 7860)
+        with mock.patch.dict(os.environ, {"PORT": "abc"}):
+            self.assertEqual(web._default_port(), web.DEFAULT_PORT)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(web._default_port(), web.DEFAULT_PORT)
 
 
 if __name__ == "__main__":

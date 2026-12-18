@@ -1,8 +1,13 @@
 """Local web page for chordchart: pick an audio file, get a lead sheet.
 
 Run with:  python -m chordlib.web [--port 8000] [--engine btc|simple]
+Hosted:    python -m chordlib.web --public --host 0.0.0.0 [--max-mb 50] [--max-jobs 1]
 
-Serves on 127.0.0.1 only, using the standard library. The page sends the chosen
+Serves on 127.0.0.1 by default, using the standard library. Any other address
+needs --public, which makes the page safe to put on the internet: the settings
+that touch the server's disk or run Demucs (separate, keep_stems) are removed,
+only --max-jobs analyses run at once (others get 503), the upload limit is
+--max-mb and idle connections time out. The page sends the chosen
 file as the raw request body of POST /chart; the server saves it to a temporary
 file (always deleted afterwards), runs analyze() and answers with the HTML of
 render_lead_sheet_html(), which the page shows. Analysis errors come back as
@@ -23,6 +28,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import traceback
 import urllib.parse
 from http import HTTPStatus
@@ -45,6 +51,11 @@ STATIC_FILES = {"/clement.js": ("clement.js", "text/javascript; charset=utf-8")}
 # CLI options the page does not offer: the file comes from the upload, and the
 # results are downloads instead of files written to a folder.
 NOT_ON_PAGE = {"help", "audio", "out_dir"}
+# Also left out with --public: keep_stems writes to a folder on the server and
+# Demucs is too slow and heavy to run for visitors.
+PUBLIC_HIDDEN = {"separate", "keep_stems"}
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+PUBLIC_TIMEOUT = 60  # seconds an idle or stalled connection may hold a thread
 
 # The settings form, grouped: (group title, [(option dest, label)]). Every CLI
 # option outside NOT_ON_PAGE must appear here (a unit test checks this).
@@ -106,22 +117,25 @@ class _Parser(argparse.ArgumentParser):
         raise OptionError(message)
 
 
-def _actions():
+def _actions(public=False):
     """{dest: argparse action} of the CLI options offered on the page."""
-    return {a.dest: a for a in build_parser()._actions if a.dest not in NOT_ON_PAGE}
+    hidden = NOT_ON_PAGE | (PUBLIC_HIDDEN if public else set())
+    return {a.dest: a for a in build_parser()._actions if a.dest not in hidden}
 
 
 def _flag(action):
     return isinstance(action, argparse._StoreTrueAction)
 
 
-def _settings_html(engine):
-    actions = _actions()
+def _settings_html(engine, public=False):
+    actions = _actions(public)
     esc = lambda v: html.escape(str(v), quote=True)
     out = []
     for group, fields in SETTINGS:
         out.append('<fieldset class="group"><legend>%s</legend>' % esc(group))
         for dest, label in fields:
+            if dest not in actions:
+                continue
             a = actions[dest]
             help_text = a.help or ""
             fid = "opt-" + dest
@@ -231,8 +245,8 @@ __SETTINGS__
 <main id="center">
 <section class="cl-card">
 <div class="card-head"><h1>Make a lead sheet</h1><span id="took" class="cl-muted" role="status"></span></div>
-<p class="cl-muted">Pick an audio file (mp3, wav, m4a, webm, opus, flac... up to 100 MB). It is analysed
-on this computer and deleted afterwards. The settings on the left apply to the next chart.</p>
+<p class="cl-muted">Pick an audio file (mp3, wav, m4a, webm, opus, flac... up to __MAX_MB__ MB). __WHERE__
+The settings on the left apply to the next chart.</p>
 <div class="controls">
 <input type="file" id="file" aria-label="Audio file" accept="audio/*,video/webm,.m4a,.opus,.flac">
 <button id="go" class="cl-btn" type="button">Make chart</button>
@@ -356,7 +370,7 @@ button.addEventListener("click", async () => {
   showError("");
   const file = fileInput.files[0];
   if (!file) { showError("Choose an audio file first."); return; }
-  if (file.size > MAX_BYTES) { showError("That file is over 100 MB, which is too large."); return; }
+  if (file.size > MAX_BYTES) { showError("That file is over __MAX_MB__ MB, which is too large."); return; }
   const params = new URLSearchParams(changedSettings());
   params.set("format", "bundle");
   button.disabled = true;
@@ -399,10 +413,21 @@ button.addEventListener("click", async () => {
 """
 
 
-def render_page(engine="btc"):
+WHERE_LOCAL = "It is analysed on this computer and deleted afterwards."
+WHERE_PUBLIC = ("It is uploaded to this server, analysed, and deleted right after; "
+                "nothing is kept.")
+
+
+def _mb(n_bytes):
+    return "%g" % round(n_bytes / (1024 * 1024), 1)
+
+
+def render_page(engine="btc", public=False, max_bytes=MAX_UPLOAD_BYTES):
     """The upload page, with the settings form (this engine preselected)."""
-    return (PAGE_TEMPLATE.replace("__MAX_BYTES__", str(MAX_UPLOAD_BYTES))
-            .replace("__SETTINGS__", _settings_html(engine)))
+    return (PAGE_TEMPLATE.replace("__MAX_BYTES__", str(max_bytes))
+            .replace("__MAX_MB__", _mb(max_bytes))
+            .replace("__WHERE__", WHERE_PUBLIC if public else WHERE_LOCAL)
+            .replace("__SETTINGS__", _settings_html(engine, public)))
 
 
 PAGE = render_page()
@@ -413,15 +438,16 @@ def default_analysis_args(engine="btc"):
     return parse_settings("", engine)
 
 
-def parse_settings(query, engine="btc"):
+def parse_settings(query, engine="btc", public=False):
     """CLI options from the query string of POST /chart.
 
     Each parameter is an option name without the leading dashes (bars_per_line=2
     or bars-per-line=2); on/off options take 1/true/on or 0/false/off; empty
     values mean the default; format is ignored. engine is the default engine.
+    With public=True the PUBLIC_HIDDEN settings are unknown names.
     Raises OptionError for unknown names and invalid values (the parser's message).
     """
-    actions = _actions()
+    actions = _actions(public)
     argv = []
     seen = set()
     for name, value in urllib.parse.parse_qsl(query, keep_blank_values=True):
@@ -478,9 +504,35 @@ class ChartHandler(BaseHTTPRequestHandler):
     server_version = "chordchart"
     protocol_version = "HTTP/1.1"
 
+    def setup(self):
+        # With --public a stalled or idle connection gives up its thread.
+        self.timeout = getattr(self.server, "request_timeout", None)
+        super().setup()
+
     def _engine(self):
         args = getattr(self.server, "analysis_args", None)
         return getattr(args, "engine", None) or "btc"
+
+    def _public(self):
+        return bool(getattr(self.server, "public", False))
+
+    def _max_bytes(self):
+        return getattr(self.server, "max_upload_bytes", MAX_UPLOAD_BYTES)
+
+    def _discard_body(self):
+        """Read and drop an upload we are refusing, so the client gets our answer
+        instead of a connection reset (only when it is within the size limit)."""
+        try:
+            remaining = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return
+        if not 0 < remaining <= self._max_bytes():
+            return
+        while remaining > 0:
+            chunk = self.rfile.read(min(CHUNK, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
 
     def _send(self, status, body, content_type="text/plain; charset=utf-8", close=False):
         data = body.encode("utf-8")
@@ -498,7 +550,9 @@ class ChartHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
         if path in ("/", "/index.html"):
-            self._send(HTTPStatus.OK, render_page(self._engine()), "text/html; charset=utf-8")
+            self._send(HTTPStatus.OK,
+                       render_page(self._engine(), self._public(), self._max_bytes()),
+                       "text/html; charset=utf-8")
         elif path in STATIC_FILES:
             file_name, content_type = STATIC_FILES[path]
             with open(os.path.join(STATIC_DIR, file_name), encoding="utf-8") as f:
@@ -512,8 +566,9 @@ class ChartHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.NOT_FOUND, "Not found.", close=True)
             return
         try:
-            args = parse_settings(url.query, self._engine())
+            args = parse_settings(url.query, self._engine(), self._public())
         except OptionError as exc:
+            self._discard_body()
             self._send(HTTPStatus.BAD_REQUEST, "Invalid setting: %s" % exc, close=True)
             return
         bundle = ("format", "bundle") in urllib.parse.parse_qsl(url.query)
@@ -528,14 +583,35 @@ class ChartHandler(BaseHTTPRequestHandler):
         except ValueError:
             self._send(HTTPStatus.BAD_REQUEST, "Invalid Content-Length.", close=True)
             return
-        if length > MAX_UPLOAD_BYTES:
+        if length > self._max_bytes():
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                       "That file is over 100 MB, which is too large.", close=True)
+                       "That file is over %s MB, which is too large." % _mb(self._max_bytes()),
+                       close=True)
             return
         if length == 0:
             self._send(HTTPStatus.BAD_REQUEST, "No file was sent.", close=True)
             return
 
+        jobs = getattr(self.server, "jobs", None)
+        if jobs is not None and not jobs.acquire(blocking=False):
+            self._discard_body()
+            data = "The server is busy with other charts. Please try again in a minute."
+            self.send_response(HTTPStatus.SERVICE_UNAVAILABLE)
+            self.send_header("Retry-After", "30")
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(data.encode("utf-8"))))
+            self.send_header("Connection", "close")
+            self.close_connection = True
+            self.end_headers()
+            self.wfile.write(data.encode("utf-8"))
+            return
+        try:
+            self._analyse_upload(length, args, bundle)
+        finally:
+            if jobs is not None:
+                jobs.release()
+
+    def _analyse_upload(self, length, args, bundle):
         name = upload_name(self.headers.get("X-File-Name"))
         fd, tmp_path = tempfile.mkstemp(prefix="chordchart-", suffix=safe_suffix(name))
         try:
@@ -574,26 +650,63 @@ class ChartHandler(BaseHTTPRequestHandler):
                 pass
 
 
-def make_server(port=DEFAULT_PORT, engine="btc"):
+def make_server(port=DEFAULT_PORT, engine="btc", host=HOST, public=False,
+                max_bytes=MAX_UPLOAD_BYTES, max_jobs=1):
+    """The chordchart HTTP server. Any host but a loopback one needs public=True;
+    public adds the PUBLIC_HIDDEN, max_jobs and timeout limits (see the module doc)."""
+    if host not in LOOPBACK and not public:
+        raise ValueError("listening on %s makes the page reachable from other computers; "
+                         "add --public to do that safely" % host)
     # One thread per connection: browsers keep connections open (HTTP/1.1
     # keep-alive), which would block every other tab or client on a
     # single-threaded server. Each upload is analysed on its own thread.
-    server = ThreadingHTTPServer((HOST, port), ChartHandler)
+    server = ThreadingHTTPServer((host, port), ChartHandler)
     server.daemon_threads = True
     server.analysis_args = default_analysis_args(engine)
+    server.public = public
+    server.max_upload_bytes = max_bytes
+    server.jobs = threading.BoundedSemaphore(max_jobs) if public else None
+    server.request_timeout = PUBLIC_TIMEOUT if public else None
     return server
+
+
+def _default_port():
+    """$PORT when set (hosting services set it), else 8000."""
+    try:
+        return int(os.environ.get("PORT", ""))
+    except ValueError:
+        return DEFAULT_PORT
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m chordlib.web",
                                 description="Local web page: audio file -> lead sheet.")
-    p.add_argument("--port", type=int, default=DEFAULT_PORT, help="port on 127.0.0.1 (default 8000)")
+    p.add_argument("--host", default=HOST,
+                   help="address to listen on (default 127.0.0.1); anything else needs --public, "
+                        "e.g. --host 0.0.0.0 on a hosting service")
+    p.add_argument("--port", type=int, default=_default_port(),
+                   help="port (default $PORT if set, else 8000)")
     p.add_argument("--engine", choices=["btc", "simple"], default="btc",
                    help="engine preselected on the page: btc = transformer model (default); "
                         "simple = chroma templates, no PyTorch")
+    p.add_argument("--public", action="store_true",
+                   help="for hosting on the internet: no Demucs or keep-stems settings, "
+                        "--max-jobs analyses at once, idle connections time out")
+    p.add_argument("--max-mb", type=float, default=100,
+                   help="largest upload in MB (default 100)")
+    p.add_argument("--max-jobs", type=int, default=1,
+                   help="with --public: analyses run at once; more get 'busy' (default 1)")
     args = p.parse_args(argv)
-    server = make_server(args.port, args.engine)
-    print("chordchart is running at http://%s:%d/  (Ctrl+C to stop)" % (HOST, server.server_port))
+    if args.max_mb <= 0 or args.max_jobs < 1:
+        p.error("--max-mb must be above 0 and --max-jobs at least 1")
+    try:
+        server = make_server(args.port, args.engine, args.host, args.public,
+                             int(args.max_mb * 1024 * 1024), args.max_jobs)
+    except ValueError as exc:
+        p.error(str(exc))
+    shown = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    print("chordchart is running at http://%s:%d/%s  (Ctrl+C to stop)"
+          % (shown, server.server_port, "  [public mode]" if args.public else ""))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

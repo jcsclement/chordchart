@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chordchart: audio to chord charts</title>
+<meta name="description" content="Turn a song into a chord chart you can play from: bars, key, tempo and chords, auto-transcribed by the BTC transformer model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- The Clement theme (MIT, see clement-LICENSE.txt), served with the page. -->
+<script src="clement.js"></script>
+<script>Clement.init({theme: "calm"});</script>
+<script>
+// ---- Fill these in once the app is hosted (see README, "GitHub Pages front page") ----
+// APP_URL: the hosted web page, e.g. "https://<you>-chordchart.hf.space"
+// REPO_URL: the GitHub repo, e.g. "https://github.com/<you>/chordchart"
+const APP_URL = "";
+const REPO_URL = "https://github.com/jcsclement/chordchart";
+</script>
+<style>
+body { margin: 0; line-height: 1.6; }
+a:not(.cl-btn) { color: var(--c-primary); }
+header.top { position: sticky; top: 0; z-index: 2; height: 64px; box-sizing: border-box;
+             display: flex; gap: 16px; align-items: center; justify-content: space-between;
+             padding: 0 20px; background: var(--c-surface); border-bottom: 1px solid var(--c-border); }
+.brand { font-weight: 800; font-size: 1.3em; color: var(--c-primary); text-decoration: none; }
+nav.links { display: flex; gap: 16px; font-weight: 600; }
+nav.links a { text-decoration: none; color: var(--c-muted); }
+nav.links a:hover { color: var(--c-primary); }
+main { max-width: 64em; margin: 0 auto; padding: 0 20px 48px; }
+.hero { text-align: center; padding: 56px 0 32px; }
+.hero h1 { font-size: clamp(2em, 5vw, 3.2em); line-height: 1.15; margin: 0 0 12px; }
+.hero h1 span { color: var(--c-primary); }
+.hero p.lead { font-size: 1.2em; color: var(--c-muted); max-width: 36em; margin: 0 auto 28px; }
+.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.actions .cl-btn { text-decoration: none; font-size: 1.05em; padding-left: 22px; padding-right: 22px;
+                   display: inline-flex; align-items: center; }
+/* The theme colours every link; links drawn as buttons keep the button's text colour. */
+[data-clement] .actions a.cl-btn:not(.cl-btn--ghost) { color: var(--c-on-primary); }
+#appNote { margin: 16px auto 0; max-width: 36em; font-size: 14px; }
+section { margin-top: 56px; }
+section > h2 { font-size: 1.6em; margin: 0 0 6px; }
+section > p.sub { color: var(--c-muted); margin: 0 0 20px; }
+#sample { display: block; width: 100%; height: 40em; border: 1px solid var(--c-border);
+          border-radius: var(--c-radius-box); background: var(--c-bg); box-shadow: var(--c-shadow); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 16px; }
+.grid .cl-card h3 { margin: 0 0 6px; font-size: 1.1em; color: var(--c-primary); }
+.grid .cl-card p { margin: 0; color: var(--c-muted); }
+ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+ol.steps li { counter-increment: step; display: grid; grid-template-columns: 2.4em 1fr; gap: 12px; align-items: start; }
+ol.steps li::before { content: counter(step); display: grid; place-items: center; width: 2.4em; height: 2.4em;
+                      border-radius: 999px; background: var(--c-soft); color: var(--c-primary); font-weight: 800; }
+ol.steps b { display: block; }
+ol.steps span { color: var(--c-muted); }
+pre { background: var(--c-soft); color: var(--c-ink); padding: 14px 16px; border-radius: var(--c-radius);
+      overflow-x: auto; font-size: 14px; margin: 8px 0 16px; }
+#tryFrame { display: none; width: 100%; height: 52em; border: 1px solid var(--c-border);
+            border-radius: var(--c-radius-box); background: var(--c-bg); margin-top: 16px; }
+footer { border-top: 1px solid var(--c-border); margin-top: 64px; padding: 24px 20px; text-align: center;
+         color: var(--c-muted); font-size: 14px; }
+@media (max-width: 640px) { nav.links { display: none; } #sample { height: 32em; } }
+</style>
+</head>
+<body>
+<header class="top">
+<a class="brand" href="#">chordchart</a>
+<nav class="links">
+<a href="#example">Example</a>
+<a href="#features">Features</a>
+<a href="#run">Run it yourself</a>
+<a class="repo-link" href="#">GitHub</a>
+</nav>
+<div id="picker"></div>
+</header>
+
+<main>
+<div class="hero">
+<h1>Songs in, <span>chord charts</span> out.</h1>
+<p class="lead">Pick an audio file and get a lead sheet you can play from: bars, key, tempo and
+every chord, transcribed by a transformer model trained on real recordings.</p>
+<div class="actions">
+<a id="openApp" class="cl-btn" href="#run">Make a chart</a>
+<a class="cl-btn cl-btn--ghost" href="#example">See an example</a>
+<a class="cl-btn cl-btn--ghost repo-link" href="#run">Source code</a>
+</div>
+<p id="appNote" class="cl-muted"></p>
+</div>
+
+<section id="example">
+<h2>What you get</h2>
+<p class="sub">A real chart, made by chordchart from a 42-second synthetic test song, unedited.
+It follows the theme picker above, and prints in black on white.</p>
+<iframe id="sample" title="Example lead sheet" sandbox="" loading="lazy"></iframe>
+</section>
+
+<section id="features">
+<h2>Made for musicians</h2>
+<p class="sub">Every setting from the command line is on the page too.</p>
+<div class="grid">
+<div class="cl-card"><h3>Lead sheet</h3><p>Four bars per row, chord names in bold, beat slashes, key, tempo and time signature.</p></div>
+<div class="cl-card"><h3>170 chords</h3><p>7ths, sus, dim and aug, or switch to beginner mode to show every chord as a basic triad.</p></div>
+<div class="cl-card"><h3>Capo and transpose</h3><p>Move the chart to any key, or show the shapes to play with a capo.</p></div>
+<div class="cl-card"><h3>Nashville numbers</h3><p>Show the number system under each bar, for bands that read numbers.</p></div>
+<div class="cl-card"><h3>Downloads</h3><p>The lead sheet, a text chart, CSV, .lab timings, JSON and ChordPro for songbook apps.</p></div>
+<div class="cl-card"><h3>Private by design</h3><p>Your file is analysed and deleted right after. Nothing is kept, and nothing needs an account.</p></div>
+</div>
+</section>
+
+<section id="how">
+<h2>How it works</h2>
+<p class="sub">Charts are auto-transcribed, so always check by ear before teaching from one.</p>
+<ol class="steps">
+<li><div><b>Listen</b><span>The audio is turned into a constant-Q spectrogram, the way the model was trained.</span></div></li>
+<li><div><b>Recognise</b><span>The BTC transformer scores every chord for each tenth of a second.</span></div></li>
+<li><div><b>Smooth</b><span>A Viterbi pass picks steady chord changes and drops blips shorter than 0.6 seconds.</span></div></li>
+<li><div><b>Fit to bars</b><span>Beats and bar lines are found in the audio, the key is guessed, and the chords go into a bar grid.</span></div></li>
+</ol>
+</section>
+
+<section id="try">
+<h2>Try it here</h2>
+<p class="sub" id="trySub">The hosted app runs on a free server that sleeps when nobody is using it, so the
+first chart after a quiet spell can take a minute to start. It makes one chart at a time.</p>
+<button id="tryBtn" class="cl-btn" type="button">Load the app on this page</button>
+<iframe id="tryFrame" title="chordchart app" allow="clipboard-write"></iframe>
+</section>
+
+<section id="run">
+<h2>Run it yourself</h2>
+<p class="sub">On your own computer it's faster, has no queue, and adds vocal and drum removal (Demucs).
+You need Python 3.10 or newer, and ffmpeg for m4a, webm and opus files.</p>
+<div class="grid">
+<div>
+<b>Windows</b>
+<pre>git clone <span class="repo-text">https://github.com/jcsclement/chordchart</span>
+cd chordchart
+setup.bat
+.venv\Scripts\activate
+python -m chordlib.web</pre>
+</div>
+<div>
+<b>macOS / Linux</b>
+<pre>git clone <span class="repo-text">https://github.com/jcsclement/chordchart</span>
+cd chordchart
+./setup.sh
+source .venv/bin/activate
+python -m chordlib.web</pre>
+</div>
+</div>
+<p>Then open <code>http://127.0.0.1:8000/</code>. Prefer the command line?
+<code>python chordchart.py song.mp3</code> writes the chart next to the song.</p>
+</section>
+</main>
+
+<footer>
+chordchart uses the BTC model (Park et al., <i>A Bi-Directional Transformer for Musical Chord Recognition</i>, ISMIR 2019).
+Charts are auto-transcribed and may contain mistakes.
+<span class="repo-foot"></span>
+</footer>
+
+<script>
+Clement.picker(document.getElementById("picker"));
+
+// Example lead sheet: a sandboxed, script-free page; give it the theme's colours.
+let sampleHtml = "";
+const sample = document.getElementById("sample");
+function themed(html) {
+  const cur = Clement.current();
+  const vars = Clement.tokens(cur.theme, cur.resolved);
+  const css = ":root{" + Object.keys(vars).map(k => k + ":" + vars[k]).join(";") +
+              ";color-scheme:" + cur.resolved + "}";
+  return html.replace("</head>", "<style>" + css + "</style></head>");
+}
+fetch("sample-leadsheet.html")
+  .then(r => r.ok ? r.text() : Promise.reject(r.status))
+  .then(html => { sampleHtml = html; sample.srcdoc = themed(html); })
+  .catch(() => { sample.src = "sample-leadsheet.html"; });
+Clement.on("change", () => { if (sampleHtml) sample.srcdoc = themed(sampleHtml); });
+
+// Links that depend on where the app and repo live.
+const openApp = document.getElementById("openApp");
+const appNote = document.getElementById("appNote");
+if (APP_URL) {
+  openApp.href = APP_URL;
+  openApp.target = "_blank";
+  openApp.rel = "noopener";
+  appNote.textContent = "Opens the hosted app. Your song is analysed on the server and deleted right after.";
+} else {
+  openApp.textContent = "Run it on your computer";
+  appNote.textContent = "The hosted version is coming soon. For now, run it on your own computer.";
+  document.getElementById("try").style.display = "none";
+}
+document.getElementById("tryBtn").addEventListener("click", () => {
+  const frame = document.getElementById("tryFrame");
+  frame.src = APP_URL;  // loaded only on request, so visiting this page doesn't wake the server
+  frame.style.display = "block";
+  document.getElementById("tryBtn").style.display = "none";
+});
+if (REPO_URL) {
+  document.querySelectorAll(".repo-link").forEach(a => { a.href = REPO_URL; });
+  document.querySelectorAll(".repo-text").forEach(s => { s.textContent = REPO_URL; });
+  const foot = document.querySelector(".repo-foot");
+  foot.append(" ");
+  const a = document.createElement("a");
+  a.href = REPO_URL;
+  a.textContent = "Source on GitHub.";
+  foot.append(a);
+} else {
+  document.querySelectorAll("nav .repo-link").forEach(a => { a.style.display = "none"; });
+}
+</script>
+</body>
+</html>
